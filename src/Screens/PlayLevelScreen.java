@@ -104,7 +104,6 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private InventoryScreen inventoryScreen;
     private WorldMapScreen worldMapScreen;   // WORLD MAP
     private Inventory inventory;
-    //XP DISPLAY
 
     // SHOP: owns the shop's open/closed state and the game clock the merchant restocks by
     private ShopController shopController;
@@ -117,13 +116,15 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private Random chestRandom;
     // SURVIVAL: hunger and hydration. recreated in initialize(), so a new game (and resetLevel) refills them
     private SurvivalController survivalController;
-    //XP DISPLAY TESTING
+    //XP DISPLAY
     private SpriteFont xpDisplay;
     private SpriteFont xpTillNextLevel;
     private int xp;
     //HEALTH BAR
     private SpriteFont healthDisplay;
     private SpriteFont currHealth;
+    private SpriteFont currentLevel;
+
     private SoundManager soundManager;
 
 
@@ -365,6 +366,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 xp = player.getCurrentXP();
                 xpDisplay = new SpriteFont("Player XP:" ,10,6,"Arial",16,Color.WHITE);
                 xpTillNextLevel = new SpriteFont(xp + "/" + player.getXpToNextLevel(),400,6,"Arial",16,Color.WHITE);
+                currentLevel = new SpriteFont("Level:" + player.getLevel(),215,8,"Arial",12,Color.BLACK);
 
                 healthDisplay = new SpriteFont("Player HP:" ,10,22,"Arial",16,Color.WHITE);
                 currHealth = new SpriteFont(player.getCurrentHP() +" ",400,22,"Arial",16,Color.WHITE);
@@ -654,6 +656,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 int xpNeeded = player.getXpToNextLevel();   // 0 at max level, which counts as a full bar
                 int xpFill = xpNeeded > 0 ? 300 * player.getCurrentXP() / xpNeeded : 300;
                 graphicsHandler.drawFilledRectangle(87 + xpFill, 10, 300 - xpFill, 10, Color.LIGHT_GRAY);
+                currentLevel.draw(graphicsHandler);
                 //HEALTH BAR
                 healthDisplay.draw(graphicsHandler);
                 currHealth.draw(graphicsHandler);

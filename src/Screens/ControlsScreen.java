@@ -17,6 +17,8 @@ public class ControlsScreen extends Screen {
     private MonoSpriteFont font;
     private int frame = 0;
 
+    private final boolean fromPause; //is game pauses
+
     private static final Color RED = new Color(255, 0, 0);
     private static final Color DARK_RED = new Color(110, 0, 0);
     private static final Color HEADER = new Color(105, 105, 105);
@@ -25,7 +27,7 @@ public class ControlsScreen extends Screen {
 
     // { section title, key, what it does, key, what it does, ... }
     private static final String[][] LEFT = {
-            { "EXPLORING", "WASD", "MOVE", "ENTER", "TALK / INTERACT", "I", "INVENTORY", "M", "WORLD MAP", "CLICK", "JUMP BUTTONS" },
+            { "EXPLORING", "WASD", "MOVE","ARROWS", "MOVE", "ENTER", "TALK / INTERACT", "P", "PAUSE / UNPAUSE", "I", "INVENTORY", "M", "WORLD MAP", "CLICK", "JUMP BUTTONS" },
             { "INVENTORY", "ARROWS", "MOVE CURSOR", "ENTER", "EQUIP / UNEQUIP", "ESC", "CLOSE" },
     };
     private static final String[][] RIGHT = {
@@ -41,7 +43,12 @@ public class ControlsScreen extends Screen {
     private static final int ROW_H = 22, HEAD_H = 30, SECTION_GAP = 18, KEY_COL = 112;
 
     public ControlsScreen(ScreenCoordinator screenCoordinator) {
+        this(screenCoordinator,false);
+    }
+
+    public ControlsScreen(ScreenCoordinator screenCoordinator, boolean fromPause) {
         this.screenCoordinator = screenCoordinator;
+        this.fromPause = fromPause;
     }
 
     @Override
@@ -96,10 +103,18 @@ public class ControlsScreen extends Screen {
         }
         drawColumn(gh, BOTTOM, (w - blockW) / 2, Math.max(leftEnd, rightEnd), blockW);
 
-        String back = "PRESS SPACE TO RETURN";
-        int alpha = Math.max(0, Math.min(255, (int) (150 + 105 * Math.sin(frame * 0.05))));
-        font.draw(gh, back, (w - font.getTextWidth(back, TEXT_SCALE, TEXT_SCALE * 2)) / 2, h - 30, TEXT_SCALE, TEXT_SCALE * 2,
-                new Color(150, 150, 150, alpha));
+        if(!fromPause) {
+            String back = "PRESS SPACE TO RETURN";
+            int alpha = Math.max(0, Math.min(255, (int) (150 + 105 * Math.sin(frame * 0.05))));
+            font.draw(gh, back, (w - font.getTextWidth(back, TEXT_SCALE, TEXT_SCALE * 2)) / 2, h - 30, TEXT_SCALE, TEXT_SCALE * 2,
+                    new Color(150, 150, 150, alpha));
+        }else {
+
+            String back = "PRESS P TO RETURN";
+            int alpha = Math.max(0, Math.min(255, (int) (150 + 105 * Math.sin(frame * 0.05))));
+            font.draw(gh, back, (w - font.getTextWidth(back, TEXT_SCALE, TEXT_SCALE * 2)) / 2, h - 30, TEXT_SCALE, TEXT_SCALE * 2,
+                    new Color(255, 255, 255, alpha));
+        }
 
         for (int y = 0; y < h; y += 3) gh.drawFilledRectangle(0, y, w, 1, SCANLINE);
     }
