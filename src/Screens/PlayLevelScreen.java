@@ -123,6 +123,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private int xp;
     //HEALTH BAR
     private SpriteFont currentLevel;
+    private SpriteFont currentHP;
 
     private SoundManager soundManager;
 
@@ -361,6 +362,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 }
                 //EXP Display
                 currentLevel = new SpriteFont("Level:" + player.getLevel(),135,495,"Arial",12,Color.WHITE);
+                currentHP = new SpriteFont(player.getCurrentHP() + "",140, 468,"Arial",12,Color.WHITE);
+
                 break;
             // if level has been completed, bring up level cleared screen
             case LEVEL_COMPLETED:
@@ -662,7 +665,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                     if (hpPercent >= 100) {
                         graphicsHandler.drawFilledRectangle(200, 470, 30, 10, new Color(0, 255, 0, 71));
                     }
-                    hudFont.draw(graphicsHandler, player.getCurrentHP() + " ", 140, 472, 1, 1, Color.BLACK); //Display PLAYER HP
+                    //hudFont.draw(graphicsHandler, player.getCurrentHP() + " ", 140, 472, 1, 1, Color.BLACK); //Display PLAYER HP
+                    currentHP.draw(graphicsHandler);
                 }
                 drawSurvivalBars(graphicsHandler);   // SURVIVAL
                 drawWaypointButtons(graphicsHandler);   // JUMP buttons on the right
