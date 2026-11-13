@@ -43,6 +43,7 @@ import Utils.Direction;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.*;
+import GameObject.SpriteSheet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
@@ -100,7 +101,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     protected FlagManager flagManager;
     protected AttackWindow attackWindow;
     protected KeyLocker keyLocker = new KeyLocker();
-    protected SpriteFont coinCountDisplay;
+    protected SpriteSheet coinSprite;
     private InventoryScreen inventoryScreen;
     private WorldMapScreen worldMapScreen;   // WORLD MAP
     private Inventory inventory;
@@ -121,8 +122,6 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private SpriteFont xpTillNextLevel;
     private int xp;
     //HEALTH BAR
-    private SpriteFont healthDisplay;
-    private SpriteFont currHealth;
     private SpriteFont currentLevel;
 
     private SoundManager soundManager;
@@ -226,10 +225,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         winScreen = new WinScreen(this);
         attackWindow = new AttackWindow(this);
 
-        // initialize currency counter display
-        coinCountDisplay = new SpriteFont("Gold: " + PlayerData.getCurrency(), 10, 50, "Arial", 24, Color.YELLOW);
-        coinCountDisplay.setOutlineColor(Color.BLACK);
-        coinCountDisplay.setOutlineThickness(2);
+
+        //Coin Sprite
+        coinSprite = new SpriteSheet(ImageLoader.load("Items.png"), 64, 32);
+
         inventoryScreen = new InventoryScreen(this);
         worldMapScreen = new WorldMapScreen(this);   // WORLD MAP
         story = new StoryDirector(this);              // STORY
@@ -344,7 +343,6 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 checkRandomEncounter();
                 if (fadeIn > 0) fadeIn--;
                 if (bannerTimer > 0) bannerTimer--;
-                coinCountDisplay.setText("Gold: " + PlayerData.getCurrency());
                 // Opens attack window at random - I WAS TOLD I AM NOT ALLOWED TO REMOVE THIS!
                 if(Keyboard.isKeyDown(Key.W) && !keyLocker.isKeyLocked(Key.W)){
                     keyLocker.lockKey(Key.W);
@@ -361,16 +359,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 if(Keyboard.isKeyUp(Key.W)){
                     keyLocker.unlockKey(Key.W);
                 }
-
-                //XP Display
-                xp = player.getCurrentXP();
-                xpDisplay = new SpriteFont("Player XP:" ,10,6,"Arial",16,Color.WHITE);
-                xpTillNextLevel = new SpriteFont(xp + "/" + player.getXpToNextLevel(),400,6,"Arial",16,Color.WHITE);
-                currentLevel = new SpriteFont("Level:" + player.getLevel(),215,8,"Arial",12,Color.BLACK);
-
-                healthDisplay = new SpriteFont("Player HP:" ,10,22,"Arial",16,Color.WHITE);
-                currHealth = new SpriteFont(player.getCurrentHP() +" ",400,22,"Arial",16,Color.WHITE);
-
+                //EXP Display
+                currentLevel = new SpriteFont("Level:" + player.getLevel(),135,495,"Arial",12,Color.WHITE);
                 break;
             // if level has been completed, bring up level cleared screen
             case LEVEL_COMPLETED:
@@ -639,57 +629,40 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         switch (playLevelScreenState) {
             case RUNNING:
                 map.draw(player, graphicsHandler);
-                coinCountDisplay.draw(graphicsHandler);
+
+                hudFont.draw(graphicsHandler, "GOLD:" + PlayerData.getCurrency(), 40, 35, 2, 1, Color.YELLOW); //Display Amount of Gold
+                graphicsHandler.drawImage(coinSprite.getImage().getSubimage(0, 64, 32, 32), 2, 24, 40, 40); // Displays Gold Coin
+
                 //DISPLAY XP
-                xpDisplay.draw(graphicsHandler);
-                xpTillNextLevel.draw(graphicsHandler);
-                graphicsHandler.drawFilledRectangle(87,10,30,10,new Color(204,255,204));
-                graphicsHandler.drawFilledRectangle(117,10,30,10,new Color(188, 246, 188));
-                graphicsHandler.drawFilledRectangle(147,10,30,10,new Color(165, 243, 165));
-                graphicsHandler.drawFilledRectangle(177,10,30,10,new Color(141, 244, 141));
-                graphicsHandler.drawFilledRectangle(207,10,30,10,new Color(113, 244, 113));
-                graphicsHandler.drawFilledRectangle(237,10,30,10,new Color(93, 246, 93));
-                graphicsHandler.drawFilledRectangle(267,10,30,10,new Color(66, 243, 66));
-                graphicsHandler.drawFilledRectangle(297,10,30,10,new Color(49, 243, 49, 216));
-                graphicsHandler.drawFilledRectangle(327,10,30,10,new Color(24, 243, 24, 163));
-                graphicsHandler.drawFilledRectangle(357,10,30,10,new Color(0, 255, 0, 115));
-                int xpNeeded = player.getXpToNextLevel();   // 0 at max level, which counts as a full bar
-                int xpFill = xpNeeded > 0 ? 300 * player.getCurrentXP() / xpNeeded : 300;
-                graphicsHandler.drawFilledRectangle(87 + xpFill, 10, 300 - xpFill, 10, Color.LIGHT_GRAY);
-                currentLevel.draw(graphicsHandler);
+                if (!player.isLocked()) {
+                    int xpNeeded = player.getXpToNextLevel();   // 0 at max level, which counts as a full bar
+                    int xpPercent = xpNeeded > 0 ? 100 * player.getCurrentXP() / xpNeeded : 100;
+                    drawSurvivalBar(graphicsHandler, "EXP", xpPercent, new Color(101, 239, 179), 10, 495);
+                    currentLevel.draw(graphicsHandler);
+                }
                 //HEALTH BAR
-                healthDisplay.draw(graphicsHandler);
-                currHealth.draw(graphicsHandler);
-                float hpPercent = player.getCurrentHP() / player.getMaxHP() * 100;
-                if(hpPercent  >= 10) {
-                    graphicsHandler.drawFilledRectangle(87, 28, 30, 10, new Color(255, 59, 54));
-                }
-                if(hpPercent  >= 20) {
-                    graphicsHandler.drawFilledRectangle(117, 28, 30, 10, new Color(246, 27, 24));
-                }
-                if(hpPercent >= 30) {
-                    graphicsHandler.drawFilledRectangle(147, 28, 30, 10, new Color(255, 17, 13, 200));
-                }
-                if(hpPercent >= 40) {
-                    graphicsHandler.drawFilledRectangle(177, 28, 30, 10, new Color(241, 169, 15, 236));
-                }
-                if(hpPercent >= 50) {
-                    graphicsHandler.drawFilledRectangle(207, 28, 30, 10, new Color(253, 154, 73));
-                }
-                if(hpPercent >= 60) {
-                    graphicsHandler.drawFilledRectangle(237, 28, 30, 10, new Color(145, 248, 145, 158));
-                }
-                if(hpPercent >= 70) {
-                    graphicsHandler.drawFilledRectangle(267, 28, 30, 10, new Color(66, 243, 66, 165));
-                }
-                if(hpPercent >= 80) {
-                    graphicsHandler.drawFilledRectangle(297, 28, 30, 10, new Color(85, 246, 85, 152));
-                }
-                if(hpPercent  >= 90) {
-                    graphicsHandler.drawFilledRectangle(327, 28, 30, 10, new Color(48, 255, 48, 84));
-                }
-                if(hpPercent >= 100) {
-                    graphicsHandler.drawFilledRectangle(357, 28, 30, 10, new Color(0, 255, 0, 71));
+                if (!player.isLocked()) {
+                    hudFont.draw(graphicsHandler, "HP", 10, 470, 2, 1, Color.WHITE); //Display PLAYER HP
+                    float hpPercent = player.getCurrentHP() / player.getMaxHP() * 100;
+                    if (hpPercent >= 10) {
+                        graphicsHandler.drawFilledRectangle(80, 470, 30, 10, new Color(255, 59, 54));
+                    }
+                    if (hpPercent >= 30) {
+                        graphicsHandler.drawFilledRectangle(110, 470, 30, 10, new Color(255, 17, 13, 200));
+                    }
+
+                    if (hpPercent >= 50) {
+                        graphicsHandler.drawFilledRectangle(140, 470, 30, 10, new Color(253, 154, 73));
+                    }
+
+                    if (hpPercent >= 70) {
+                        graphicsHandler.drawFilledRectangle(170, 470, 30, 10, new Color(66, 243, 66, 165));
+                    }
+
+                    if (hpPercent >= 100) {
+                        graphicsHandler.drawFilledRectangle(200, 470, 30, 10, new Color(0, 255, 0, 71));
+                    }
+                    hudFont.draw(graphicsHandler, player.getCurrentHP() + " ", 140, 472, 1, 1, Color.BLACK); //Display PLAYER HP
                 }
                 drawSurvivalBars(graphicsHandler);   // SURVIVAL
                 drawWaypointButtons(graphicsHandler);   // JUMP buttons on the right
@@ -1018,7 +991,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         int barX = x + SURVIVAL_LABEL_W;
         gh.drawFilledRectangleWithBorder(barX, y, SURVIVAL_BAR_W, SURVIVAL_BAR_H, SURVIVAL_BACK, Color.BLACK, 2);
         int fill = (SURVIVAL_BAR_W - 4) * value / 100;
-        if (fill > 0) gh.drawFilledRectangle(barX + 2, y + 2, fill, SURVIVAL_BAR_H - 4, value <= SURVIVAL_LOW ? SURVIVAL_LOW_COLOR : color);
+        if (fill > 0) gh.drawFilledRectangle(barX + 2, y + 2, fill, SURVIVAL_BAR_H - 4, value <= SURVIVAL_LOW && !label.equals("EXP") ? SURVIVAL_LOW_COLOR : color);
     }
 
     // This enum represents the different states this screen can be in
