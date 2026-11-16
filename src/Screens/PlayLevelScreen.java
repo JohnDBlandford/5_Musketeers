@@ -105,6 +105,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private InventoryScreen inventoryScreen;
     private WorldMapScreen worldMapScreen;   // WORLD MAP
     private Inventory inventory;
+    protected IntroWindow introWindow;
 
     // SHOP: owns the shop's open/closed state and the game clock the merchant restocks by
     private ShopController shopController;
@@ -170,7 +171,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         flagManager.addFlag("hasTalkedToWalrus", false);
         flagManager.addFlag("hasTalkedToDinosaur", false);
         flagManager.addFlag("hasFoundBall", false);
-        flagManager.addFlag("sawIntro", false);
+        flagManager.addFlag("sawIntro", true);
 
         inventory = new Inventory();
 
@@ -225,7 +226,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
 
         winScreen = new WinScreen(this);
         attackWindow = new AttackWindow(this);
-
+        introWindow = new IntroWindow(this);
+        playLevelScreenState = PlayLevelScreenState.INTRO;
+        currentLevel = new SpriteFont("Level:" + player.getLevel(), 135, 495, "Arial", 12, Color.WHITE);   // <- add
+        currentHP = new SpriteFont(player.getCurrentHP() + "", 140, 468, "Arial", 12, Color.WHITE);
 
         //Coin Sprite
         coinSprite = new SpriteSheet(ImageLoader.load("Items.png"), 64, 32);
@@ -278,6 +282,9 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         switch (playLevelScreenState) {
             // if level is "running" update player and map to keep game logic for the
             // platformer level going
+            case INTRO:
+                introWindow.update();
+                break;
             case RUNNING:
                 // if I key is down and unlocked and the player isnt locked, lock it and initialize the inventory screen
                 if (Keyboard.isKeyDown(Key.I) && (!keyLocker.isKeyLocked(Key.I) && !player.isLocked())) {
@@ -363,7 +370,6 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 //EXP Display
                 currentLevel = new SpriteFont("Level:" + player.getLevel(),135,495,"Arial",12,Color.WHITE);
                 currentHP = new SpriteFont(player.getCurrentHP() + "",140, 468,"Arial",12,Color.WHITE);
-
                 break;
             // if level has been completed, bring up level cleared screen
             case LEVEL_COMPLETED:
@@ -630,6 +636,9 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         if (shopController.isOpen()) { map.draw(player, graphicsHandler); shopController.draw(graphicsHandler); return; }
         // based on screen state, draw appropriate graphics
         switch (playLevelScreenState) {
+            case INTRO:
+                introWindow.draw(graphicsHandler);
+                break;
             case RUNNING:
                 map.draw(player, graphicsHandler);
 
@@ -884,6 +893,12 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         playLevelScreenState = PlayLevelScreenState.RUNNING;
     }
 
+    //Closes Attack Window
+    public void closeIntroWindow(){
+        playLevelScreenState = PlayLevelScreenState.RUNNING;
+    }
+
+
     // SHOP: called by OpenShopScriptAction (through the map's listeners) once the shopkeeper's greeting is done
     @Override
     public void onOpenShop() {
@@ -1000,6 +1015,6 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
 
     // This enum represents the different states this screen can be in
     public enum PlayLevelScreenState {
-        RUNNING, LEVEL_COMPLETED, ATTACK_WINDOW,INVENTORY, BATTLE, ENCOUNTER, GAME_OVER, WORLD_MAP
+        INTRO, RUNNING, LEVEL_COMPLETED, ATTACK_WINDOW,INVENTORY, BATTLE, ENCOUNTER, GAME_OVER, WORLD_MAP
     }
 }
