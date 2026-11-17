@@ -39,7 +39,6 @@ public class IntroWindow extends Screen {
         if(Keyboard.isKeyDown(Key.LEFT) && !keyLocker.isKeyLocked(Key.LEFT) && page != 1) {
             keyLocker.lockKey(Key.LEFT);
             page = page - 1;
-            System.out.println("left" + page);
         }
         if(Keyboard.isKeyUp(Key.LEFT)){
             keyLocker.unlockKey(Key.LEFT);
@@ -48,13 +47,20 @@ public class IntroWindow extends Screen {
 
         if(Keyboard.isKeyDown(Key.RIGHT) && !keyLocker.isKeyLocked(Key.RIGHT) && page <= 3) {
             keyLocker.lockKey(Key.RIGHT);
-
             page = page + 1;
-            System.out.println("right" + page);
 
         }
         if(Keyboard.isKeyUp(Key.RIGHT)){
             keyLocker.unlockKey(Key.RIGHT);
+        }
+
+        if(Keyboard.isKeyDown(Key.H) && !keyLocker.isKeyLocked(Key.H)) {
+            keyLocker.lockKey(Key.H);
+            page = 1;
+
+        }
+        if(Keyboard.isKeyUp(Key.H)){
+            keyLocker.unlockKey(Key.H);
         }
 
 
