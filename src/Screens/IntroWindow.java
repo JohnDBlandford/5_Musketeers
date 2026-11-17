@@ -27,13 +27,13 @@ public class IntroWindow extends Screen {
 
     public void update() {
 
-        if(Keyboard.isKeyDown(Key.ENTER) && !keyLocker.isKeyLocked(Key.ENTER)) {
-            keyLocker.lockKey(Key.ENTER);
+        if(Keyboard.isKeyDown(Key.ESC) && !keyLocker.isKeyLocked(Key.ESC)) {
+            keyLocker.lockKey(Key.ESC);
 
             playLevelScreen.closeIntroWindow();
         }
-        if(Keyboard.isKeyUp(Key.ENTER)){
-            keyLocker.unlockKey(Key.ENTER);
+        if(Keyboard.isKeyUp(Key.ESC)){
+            keyLocker.unlockKey(Key.ESC);
         }
 
         if(Keyboard.isKeyDown(Key.LEFT) && !keyLocker.isKeyLocked(Key.LEFT) && page != 1) {
@@ -46,7 +46,7 @@ public class IntroWindow extends Screen {
         }
 
 
-        if(Keyboard.isKeyDown(Key.RIGHT) && !keyLocker.isKeyLocked(Key.RIGHT)) {
+        if(Keyboard.isKeyDown(Key.RIGHT) && !keyLocker.isKeyLocked(Key.RIGHT) && page <= 3) {
             keyLocker.lockKey(Key.RIGHT);
 
             page = page + 1;
@@ -104,8 +104,6 @@ public class IntroWindow extends Screen {
 
         }
 
-
-
         if(page == 2) {
 
             hudFont.draw(graphicsHandler, "CHESTS", 30, 60, 2, 1, Color.GRAY);
@@ -132,14 +130,49 @@ public class IntroWindow extends Screen {
 
         }
 
+        if(page == 3) {
+            hudFont.draw(graphicsHandler, "QUEST", 30, 60, 2, 1, Color.GRAY);
+            graphicsHandler.drawRectangle(30, 78, 720, 1, new Color(110, 18, 18), 2);
 
+            hudFont.draw(graphicsHandler, "TALK TO PEOPLE TO PICK UP QUESTS. MAIN QUESTS MOVE THE ", 30, 85, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "STORY; SIDE QUESTS CAN BE DONE ANYTIME. PRESS Q TO OPEN", 30, 105, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "YOUR QUEST LOG AND SEE WHERE TO GO NEXT.", 30, 125, 2, 1, Color.WHITE);
+
+            hudFont.draw(graphicsHandler, "WORLDS", 30, 165, 2, 1, Color.GRAY);
+            graphicsHandler.drawRectangle(30, 183, 720, 1, new Color(110, 18, 18), 2);
+
+            hudFont.draw(graphicsHandler, "THERE ARE 4 WORLDS TO EXPLORE. FINISH THE MAIN QUESTS", 30, 190, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "TO WAKE THE PORTALS, THEN STEP ON ONE AND CHOOSE YES", 30, 215, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "TO TRAVEL. LATER WORLDS HAVE STRONGER ENEMIES AND BETTER", 30, 240, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "LOOT. WORLD 4 IS WHERE YOU FIGHT THE BOSS!", 30, 265, 2, 1, Color.WHITE);
+
+            hudFont.draw(graphicsHandler, "TELEPORTING (AKA JUMPING)", 30, 305, 2, 1, Color.GRAY);
+            graphicsHandler.drawRectangle(30, 323, 720, 1, new Color(110, 18, 18), 2);
+
+            hudFont.draw(graphicsHandler, "VISIT A NEW PLACE TO UNLOCK IT AS A JUMP POINT. CLICK", 30, 330, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "A JUMP BUTTON ON THE RIGHT SIDE OF THE SCREEN TO TRAVEL", 30, 355, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "THERE. YOU CAN ALSO TRAVEL FROM THE WORLD MAP (M). ", 30, 380, 2, 1, Color.WHITE);
+
+
+        }
+
+        if(page == 4) {
+
+            hudFont.draw(graphicsHandler, "CODEX OF BEASTS", 30, 60, 2, 1, Color.GRAY);
+            graphicsHandler.drawRectangle(30, 78, 720, 1, new Color(110, 18, 18), 2);
+
+            hudFont.draw(graphicsHandler, "OPEN THE WORLD MAP (M), THEN PRESS B TO SEE EVERY ENEMY ", 30, 85, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "YOU HAVE FOUGHT: THEIR STATS, MOVES, AND REWARDS.", 30, 105, 2, 1, Color.WHITE);
+            hudFont.draw(graphicsHandler, "NEW ENEMIES UNLOCK THE FIRST TIME YOU BATTLE THEM.", 30, 125, 2, 1, Color.WHITE);
+
+            hudFont.draw(graphicsHandler, "PRESS H ANYTIME TO SEE THIS GUIDE AGAIN.",125, 450, 2, 1, Color.YELLOW);
+            hudFont.draw(graphicsHandler, "PRESS ESC TO CLOSE.",265, 490, 2, 1, Color.YELLOW);
+
+        }
         hudFont.draw(graphicsHandler, "PAGE " + page, 350, 520, 2, 1, Color.WHITE);
         hudFont.draw(graphicsHandler, "RIGHT ARROW = PREV PAGE", 28, 530, 1, 1, Color.GRAY);
         hudFont.draw(graphicsHandler, "LEFT ARROW = NEXT PAGE", 600, 530, 1, 1, Color.GRAY);
 
-
-        // BY COMPLETEING QUESTS YOU UNLOCK MORE WORLDS
-        //PRESS ENTER TO CONTINUE
 
     }
 

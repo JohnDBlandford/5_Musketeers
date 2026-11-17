@@ -27,7 +27,7 @@ public class ControlsScreen extends Screen {
 
     // { section title, key, what it does, key, what it does, ... }
     private static final String[][] LEFT = {
-            { "EXPLORING", "WASD", "MOVE","ARROWS", "MOVE", "ENTER", "TALK / INTERACT", "P", "PAUSE / UNPAUSE", "I", "INVENTORY", "M", "WORLD MAP", "CLICK", "JUMP BUTTONS" },
+            { "EXPLORING", "WASD/ARROW", "   MOVE", "ENTER", "TALK / INTERACT", "P", "PAUSE / UNPAUSE", "I", "INVENTORY", "M", "WORLD MAP","H","HELP MENU","CLICK", "JUMP BUTTONS" },
             { "INVENTORY", "ARROWS", "MOVE CURSOR", "ENTER", "EQUIP / UNEQUIP", "ESC", "CLOSE" },
     };
     private static final String[][] RIGHT = {

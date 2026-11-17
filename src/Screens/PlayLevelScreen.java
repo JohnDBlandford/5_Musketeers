@@ -367,6 +367,15 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 if(Keyboard.isKeyUp(Key.W)){
                     keyLocker.unlockKey(Key.W);
                 }
+
+                if(Keyboard.isKeyDown(Key.H) && !keyLocker.isKeyLocked(Key.H)){
+                    keyLocker.lockKey(Key.H);
+                    playLevelScreenState = PlayLevelScreenState.INTRO;
+                }
+                if(Keyboard.isKeyUp(Key.H)){
+                    keyLocker.unlockKey(Key.H);
+                }
+
                 //EXP Display
                 currentLevel = new SpriteFont("Level:" + player.getLevel(),135,495,"Arial",12,Color.WHITE);
                 currentHP = new SpriteFont(player.getCurrentHP() + "",140, 468,"Arial",12,Color.WHITE);
