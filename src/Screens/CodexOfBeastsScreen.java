@@ -238,12 +238,35 @@ public final class CodexOfBeastsScreen extends Screen {
     }
 
     private static BufferedImage portraitOf(Enemy en) {
+        String key = en.getEnemyName().replaceAll("[^A-Za-z0-9]", "");
+        // Match the exact battle sprite filenames for enemies whose display name differs slightly
+        if (key.equals("HollowChorusZealot")) key = "HighChorusZealot";
+        else if (key.equals("TheFamineWarden")) key = "FamineWarden";
+
         try {
-            GameObject.Frame[] anim = en.getCurrentAnimation();
-            return anim == null || anim.length == 0 ? null : anim[0].getImage();
+            BufferedImage img = ImageLoader.load("Battle/" + key + ".png");
+            if (key.equals("FamineWarden") || key.equals("BaronOfTheClearedWood")
+                    || key.equals("TheHuntCaptain") || key.equals("TheLastCrusader")) {
+                return superCell(img, 0, 0);
+            }
+            return cell(img, 0, 0);
         } catch (RuntimeException ex) {
-            return null;
+            // Fallback to overworld animation frame if no battle sprite sheet exists
+            try {
+                GameObject.Frame[] anim = en.getCurrentAnimation();
+                return anim == null || anim.length == 0 ? null : anim[0].getImage();
+            } catch (RuntimeException ex2) {
+                return null;
+            }
         }
+    }
+
+    private static BufferedImage cell(BufferedImage img, int col, int row) {
+        return img.getSubimage(col * 32, row * 32, 32, 32);
+    }
+
+    private static BufferedImage superCell(BufferedImage img, int col, int row) {
+        return img.getSubimage(col * 64, row * 64, 64, 64);
     }
 
     // the same picture, solid black: what an unseen enemy looks like

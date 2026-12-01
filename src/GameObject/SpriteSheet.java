@@ -2,43 +2,48 @@ package GameObject;
 
 import java.awt.image.BufferedImage;
 
-// This class is for reading in a SpriteSheet (collection of images laid out in a specific way)
-// As long as each graphic on the sheet is the same size, it can parse it into sub images
 public class SpriteSheet {
 	protected BufferedImage image;
 	protected int spriteWidth;
 	protected int spriteHeight;
 	protected int rowLength;
 	protected int columnLength;
+	protected int baseRow;
+	protected int baseCol;
+	protected boolean hasSpacing;
 
 	public SpriteSheet(BufferedImage image, int spriteWidth, int spriteHeight) {
+		this(image, spriteWidth, spriteHeight, 0, 0, true);
+	}
+
+	public SpriteSheet(BufferedImage image, int spriteWidth, int spriteHeight, int baseRow, int baseCol) {
+		this(image, spriteWidth, spriteHeight, baseRow, baseCol, true);
+	}
+
+	public SpriteSheet(BufferedImage image, int spriteWidth, int spriteHeight, int baseRow, int baseCol, boolean hasSpacing) {
 		this.image = image;
 		this.spriteWidth = spriteWidth;
 		this.spriteHeight = spriteHeight;
 		this.rowLength = image.getHeight() / spriteHeight;
 		this.columnLength = image.getWidth() / spriteWidth;
+		this.baseRow = baseRow;
+		this.baseCol = baseCol;
+		this.hasSpacing = hasSpacing;
 	}
 
-	// returns a subimage from the sprite sheet image based on the row and column
 	public BufferedImage getSprite(int spriteNumber, int animationNumber) {
-		return image.getSubimage((animationNumber * spriteWidth) + animationNumber, (spriteNumber * spriteHeight) + spriteNumber, spriteWidth, spriteHeight);
+		int actualRow = baseRow + spriteNumber;
+		int actualCol = baseCol + animationNumber;
+		int x = (actualCol * spriteWidth) + (hasSpacing ? actualCol : 0);
+		int y = (actualRow * spriteHeight) + (hasSpacing ? actualRow : 0);
+		return image.getSubimage(x, y, spriteWidth, spriteHeight);
 	}
 
-	// returns a subimage from the sprite sheet image based on the row and column
-	// this does the same as "getSprite", I added two methods that do the same thing for some reason
 	public BufferedImage getSubImage(int row, int column) {
-		return image.getSubimage((column * spriteWidth) + column, (row * spriteHeight) + row, spriteWidth, spriteHeight);
+		return getSprite(row, column);
 	}
 
-	public BufferedImage getImage() {
-		return image;
-	}
-
-	public int getSpriteWidth() {
-		return spriteWidth;
-	}
-
-	public int getSpriteHeight() {
-		return spriteHeight;
-	}
+	public BufferedImage getImage() { return image; }
+	public int getSpriteWidth() { return spriteWidth; }
+	public int getSpriteHeight() { return spriteHeight; }
 }

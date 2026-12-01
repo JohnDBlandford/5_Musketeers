@@ -1,5 +1,5 @@
 package Item.Consumable;
-
+import GameObject.SpriteSheet;
 import Item.Stockable;
 
 // A single use item (food, a water bottle, ...). Consumables are stateless: no durability, level or xp, so the inventory
@@ -9,4 +9,5 @@ public interface Consumable extends Stockable {
     int getHungerRestore();
     int getHydrationRestore();
     int getHealthRestore();
+    SpriteSheet getItemLook();
 }
