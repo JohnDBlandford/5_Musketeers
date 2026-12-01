@@ -147,7 +147,13 @@ public final class MerchantScreen extends Screen implements ShopController.Panel
         } else if (slot.kind() == ItemEntry.ItemKind.BOOK) {
             drawPlaceholderLetter(g, "B", x, y);   // PLACEHOLDER until the enchanted book sprite exists
         } else {
-            drawPlaceholderLetter(g, consumableLetter(consumable(slot.id())), x, y);
+            Consumable c = consumable(slot.id());
+            if (c != null && c.getItemLook() != null) {
+                BufferedImage sprite = c.getItemLook().getSprite(0, 0);
+                g.drawImage(sprite, x + 4, y + 4, SLOT - 8, SLOT - 8);
+            } else {
+                drawPlaceholderLetter(g, consumableLetter(c), x, y);
+            }
         }
         if (slot.isSoldOut()) {
             g.drawFilledRectangle(x + 2, y + 2, SLOT - 4, SLOT - 4, SOLD_OUT_SHADE);
