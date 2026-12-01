@@ -15,6 +15,7 @@ import Maps.TestMap;
 import Maps.World1Map;
 import Maps.World2Map;
 import Maps.World3Map;
+import Maps.World4Map;
 import NPCs.Enemy;
 import Players.Knight;
 import Item.Item;
@@ -49,32 +50,35 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     protected SpriteFont coinCountDisplay;
     private InventoryScreen inventoryScreen;
     private Inventory inventory;
-    //XP DISPLAY TESTING
+    // XP DISPLAY TESTING
     private SpriteFont xpDisplay;
     private int xp;
     Color xpColor;
 
-    // BATTLE: the running fight, and the name of the map the player is in (the battle uses it to pick its animated background)
+    // BATTLE: the running fight, and the name of the map the player is in (the
+    // battle uses it to pick its animated background)
     private PlayBattleScreen battleScreen;
     private String currentMapName = "world1";
 
-    // ENCOUNTER / GAME OVER: the clash cut-scene that plays before a fight, the game-over screen, and the named-location memory
+    // ENCOUNTER / GAME OVER: the clash cut-scene that plays before a fight, the
+    // game-over screen, and the named-location memory
     private EncounterScreen encounterScreen;
     private GameOverScreen gameOverScreen;
     private Enemy pendingEnemy;
     private int pendingLevel;
     private boolean pendingBoss;
     private BattleWorld pendingWorld;
-    private NamedLocations.Place lastPlace;     // the last named location the player was in (null until he enters one)
-    private int bannerTimer;                    // frames left of the "place name" banner
-    private boolean bannerNew;                 // the banner is for a newly discovered place
+    private NamedLocations.Place lastPlace; // the last named location the player was in (null until he enters one)
+    private int bannerTimer; // frames left of the "place name" banner
+    private boolean bannerNew; // the banner is for a newly discovered place
     private final java.util.Set<NamedLocations.Place> discovered = new java.util.HashSet<>();
-    private static final int MAX_WAYPOINTS = 9;   // buttons shown at once (per world)
+    private static final int MAX_WAYPOINTS = 9; // buttons shown at once (per world)
     private final MonoSpriteFont hudFont = new MonoSpriteFont();
-    private int fadeIn;                         // frames left of the black fade-in after a respawn
+    private int fadeIn; // frames left of the black fade-in after a respawn
     private final MonoSpriteFont bannerFont = new MonoSpriteFont();
 
-    // SAVE: K saves to the default slot, L loads it. saveMessage is shown for saveMessageTimer frames
+    // SAVE: K saves to the default slot, L loads it. saveMessage is shown for
+    // saveMessageTimer frames
     private String saveMessage;
     private int saveMessageTimer;
 
@@ -95,7 +99,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
 
         // define/setup map
         map = new World1Map();
-        currentMapName = "world1";   // BATTLE
+        currentMapName = "world1"; // BATTLE
         map.setFlagManager(flagManager);
 
         // setup player
@@ -138,28 +142,34 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         coinCountDisplay.setOutlineThickness(2);
         inventoryScreen = new InventoryScreen(this);
         inventory.addItem(ItemTestFactory.createRustedShortSword(null));
-        inventory.addItem(ItemTestFactory.createRustedShortSword(null));   // duplicate, to test the identity swap
-        inventory.addItem(ItemTestFactory.createWraithboneSaber(null));    // legendary, to test the color
+        inventory.addItem(ItemTestFactory.createRustedShortSword(null)); // duplicate, to test the identity swap
+        inventory.addItem(ItemTestFactory.createWraithboneSaber(null)); // legendary, to test the color
         inventory.addItem(ItemTestFactory.createCrackedHuntingBow(null));
         inventory.addItem(ItemTestFactory.createPatchedWoodShield(null));
         inventory.addItem(ItemTestFactory.createFamineEdgeVestmentsArmor(null));
     }
 
     public void update() {
-        // SAVE: if this level was started from the load screen, restore that save on the first update
-        // (takePendingLoad returns null after the first call, so this only happens once)
+        // SAVE: if this level was started from the load screen, restore that save on
+        // the first update
+        // (takePendingLoad returns null after the first call, so this only happens
+        // once)
         SaveData pending = screenCoordinator.takePendingLoad();
-        if (pending != null) applySaveData(pending);
-        if (inventory != null) inventory.removeBrokenItem();
-        if (Keyboard.isKeyUp(Key.I)) keyLocker.unlockKey(Key.I);
+        if (pending != null)
+            applySaveData(pending);
+        if (inventory != null)
+            inventory.removeBrokenItem();
+        if (Keyboard.isKeyUp(Key.I))
+            keyLocker.unlockKey(Key.I);
         MouseInput.update();
-        java.awt.Point click = MouseInput.pollClick();   // a mouse click this frame, if any
+        java.awt.Point click = MouseInput.pollClick(); // a mouse click this frame, if any
         // based on screen state, perform specific actions
         switch (playLevelScreenState) {
             // if level is "running" update player and map to keep game logic for the
             // platformer level going
             case RUNNING:
-                // if I key is down and unlocked and the player isnt locked, lock it and initialize the inventory screen
+                // if I key is down and unlocked and the player isnt locked, lock it and
+                // initialize the inventory screen
                 if (Keyboard.isKeyDown(Key.I) && (!keyLocker.isKeyLocked(Key.I) && !player.isLocked())) {
                     player.lock();
                     keyLocker.lockKey(Key.I);
@@ -167,7 +177,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                     playLevelScreenState = PlayLevelScreenState.INVENTORY;
                     break;
                 }
-                // waypoints: click a JUMP button on the right of the screen to travel to that place
+                // waypoints: click a JUMP button on the right of the screen to travel to that
+                // place
                 if (click != null && !player.isLocked() && fadeIn == 0) {
                     java.util.List<NamedLocations.Place> list = waypointList();
                     for (int n = 0; n < list.size(); n++) {
@@ -177,47 +188,53 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                         }
                     }
                 }
-                if (playLevelScreenState != PlayLevelScreenState.RUNNING) break;
+                if (playLevelScreenState != PlayLevelScreenState.RUNNING)
+                    break;
                 // SAVE: quick save / quick load
                 if (Keyboard.isKeyDown(Key.K) && !keyLocker.isKeyLocked(Key.K) && !player.isLocked()) {
                     keyLocker.lockKey(Key.K);
                     showSaveMessage(saveGame(Save.DEFAULT_SLOT) ? "GAME SAVED" : "SAVE FAILED");
                 }
-                if (Keyboard.isKeyUp(Key.K)) keyLocker.unlockKey(Key.K);
+                if (Keyboard.isKeyUp(Key.K))
+                    keyLocker.unlockKey(Key.K);
                 if (Keyboard.isKeyDown(Key.L) && !keyLocker.isKeyLocked(Key.L) && !player.isLocked()) {
                     keyLocker.lockKey(Key.L);
                     showSaveMessage(loadGame(Save.DEFAULT_SLOT) ? "GAME LOADED" : "NO SAVE TO LOAD");
                 }
-                if (Keyboard.isKeyUp(Key.L)) keyLocker.unlockKey(Key.L);
-                if (saveMessageTimer > 0) saveMessageTimer--;
+                if (Keyboard.isKeyUp(Key.L))
+                    keyLocker.unlockKey(Key.L);
+                if (saveMessageTimer > 0)
+                    saveMessageTimer--;
                 player.update();
                 map.update(player);
                 trackPlace();
                 checkRandomEncounter();
-                if (fadeIn > 0) fadeIn--;
-                if (bannerTimer > 0) bannerTimer--;
+                if (fadeIn > 0)
+                    fadeIn--;
+                if (bannerTimer > 0)
+                    bannerTimer--;
                 // Opens attack window at random
-                if(Keyboard.isKeyDown(Key.W) && !keyLocker.isKeyLocked(Key.W)){
+                if (Keyboard.isKeyDown(Key.W) && !keyLocker.isKeyLocked(Key.W)) {
                     keyLocker.lockKey(Key.W);
-                    int randomNum = (int) Math.round(Math.random() * 100%5);
-                    if(randomNum == 0){
+                    int randomNum = (int) Math.round(Math.random() * 100 % 5);
+                    if (randomNum == 0) {
                         playLevelScreenState = PlayLevelScreenState.ATTACK_WINDOW;
                     }
                 }
-                if(Keyboard.isKeyUp(Key.W)){
+                if (Keyboard.isKeyUp(Key.W)) {
                     keyLocker.unlockKey(Key.W);
                 }
                 coinCountDisplay.setText("Gold: " + PlayerData.getCurrency());
 
-                //XP TESTING
-                if(Keyboard.isKeyDown(Key.X) && !keyLocker.isKeyLocked(Key.X)) {
+                // XP TESTING
+                if (Keyboard.isKeyDown(Key.X) && !keyLocker.isKeyLocked(Key.X)) {
                     keyLocker.lockKey(Key.X);
                     xp = xp + 1;
                 }
-                if(Keyboard.isKeyUp(Key.X)){
+                if (Keyboard.isKeyUp(Key.X)) {
                     keyLocker.unlockKey(Key.X);
                 }
-                xpDisplay = new SpriteFont("XP " + xp ,10,8,"Arial",20,Color.WHITE);
+                xpDisplay = new SpriteFont("XP " + xp, 10, 8, "Arial", 20, Color.WHITE);
                 break;
             // if level has been completed, bring up level cleared screen
             case LEVEL_COMPLETED:
@@ -230,7 +247,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 inventoryScreen.update();
                 break;
 
-            //If the game state was changed to attach window then the attack window should open
+            // If the game state was changed to attach window then the attack window should
+            // open
             case ATTACK_WINDOW:
                 attackWindow.update();
                 break;
@@ -245,7 +263,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 encounterScreen.update();
                 if (encounterScreen.isDone()) {
                     syncGearHealth();
-                    battleScreen = new PlayBattleScreen(player, inventory, pendingEnemy, pendingLevel, pendingWorld, this);
+                    battleScreen = new PlayBattleScreen(player, inventory, pendingEnemy, pendingLevel, pendingWorld,
+                            this);
                     battleScreen.setBoss(pendingBoss);
                     battleScreen.initialize();
                     playLevelScreenState = PlayLevelScreenState.BATTLE;
@@ -255,13 +274,16 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
             // GAME_OVER: after ENTER the knight is put back at the last named location
             case GAME_OVER:
                 gameOverScreen.update();
-                if (gameOverScreen.isDone()) respawn();
+                if (gameOverScreen.isDone())
+                    respawn();
                 break;
         }
     }
 
-    // BATTLE: starts a fight against the given enemy. The background is picked from the map the player is standing in.
-    // Call this from wherever an encounter should happen. Pass boss = true for bosses (no running away, 2 heals).
+    // BATTLE: starts a fight against the given enemy. The background is picked from
+    // the map the player is standing in.
+    // Call this from wherever an encounter should happen. Pass boss = true for
+    // bosses (no running away, 2 heals).
     public void startBattle(Enemy enemy, int enemyLevel, boolean boss) {
         startBattle(enemy, enemyLevel, boss, BattleWorld.fromMapName(currentMapName));
     }
@@ -273,22 +295,25 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         pendingLevel = enemyLevel;
         pendingBoss = boss;
         pendingWorld = world;
-        encounterScreen = new EncounterScreen(world, enemy.getEnemyName());   // plays first; the battle starts when it finishes
+        encounterScreen = new EncounterScreen(world, enemy.getEnemyName()); // plays first; the battle starts when it
+                                                                            // finishes
         encounterScreen.initialize();
         playLevelScreenState = PlayLevelScreenState.ENCOUNTER;
     }
 
-    // remembers the named location the player is standing in (and shows its banner when it changes)
+    // remembers the named location the player is standing in (and shows its banner
+    // when it changes)
     private void trackPlace() {
         NamedLocations.Place p = NamedLocations.find(currentMapName, player.getX(), player.getY());
         if (p != null && p != lastPlace) {
             lastPlace = p;
-            bannerNew = discovered.add(p);   // first time here: the place becomes a waypoint
+            bannerNew = discovered.add(p); // first time here: the place becomes a waypoint
             bannerTimer = 150;
         }
     }
 
-    // moves the knight to a named place's fixed tile (switching maps if it is in another world; the same knight goes along,
+    // moves the knight to a named place's fixed tile (switching maps if it is in
+    // another world; the same knight goes along,
     // so level, XP, HP and stats are kept) and fades the world back in
     private void moveToPlace(NamedLocations.Place p) {
         if (p == null) {
@@ -301,7 +326,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
             player.setLocation(sp[0], sp[1]);
         }
         player.unlock();
-        if (p != null) { lastPlace = p; discovered.add(p); }
+        if (p != null) {
+            lastPlace = p;
+            discovered.add(p);
+        }
         bannerNew = false;
         stepDist = 0;
         stepsSinceBattle = 0;
@@ -319,9 +347,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         moveToPlace(lastPlace);
     }
 
-    // ---- random encounters: every full tile the knight walks outside a SAFE place may start a fight ----
-    private static final int GRACE_STEPS = 30;           // no fight until this many steps after the last one
-    private static final double STEP_CHANCE = 0.90;     // chance per step after the grace period
+    // ---- random encounters: every full tile the knight walks outside a SAFE place
+    // may start a fight ----
+    private static final int GRACE_STEPS = 30; // no fight until this many steps after the last one
+    private static final double STEP_CHANCE = 0.90; // chance per step after the grace period
     private float lastX, lastY, stepDist;
     private int stepsSinceBattle;
     private final java.util.Random encRng = new java.util.Random();
@@ -330,18 +359,25 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         float dx = player.getX() - lastX, dy = player.getY() - lastY;
         lastX = player.getX();
         lastY = player.getY();
-        if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;     // teleport (portal / respawn), not walking
+        if (Math.abs(dx) > 400 || Math.abs(dy) > 400)
+            return; // teleport (portal / respawn), not walking
         stepDist += (float) Math.sqrt(dx * dx + dy * dy);
-        if (stepDist < NamedLocations.TILE_PX) return;
+        if (stepDist < NamedLocations.TILE_PX)
+            return;
         stepDist -= NamedLocations.TILE_PX;
         stepsSinceBattle++;
-        // no fights inside the safe zone (Brackenford's plaza); roads and everything else outside it can have them
-        if (NamedLocations.isSafe(currentMapName, player.getX(), player.getY()) || stepsSinceBattle < GRACE_STEPS) return;
-        if (encRng.nextDouble() >= STEP_CHANCE) return;
+        // no fights inside the safe zone (Brackenford's plaza); roads and everything
+        // else outside it can have them
+        if (NamedLocations.isSafe(currentMapName, player.getX(), player.getY()) || stepsSinceBattle < GRACE_STEPS)
+            return;
+        if (encRng.nextDouble() >= STEP_CHANCE)
+            return;
         stepsSinceBattle = 0;
-        // a real enemy for this world, picked by spawn rate; the enemy class supplies its own level, stats and moves
+        // a real enemy for this world, picked by spawn rate; the enemy class supplies
+        // its own level, stats and moves
         EnemyFactory.Encounter enc = EnemyFactory.randomEncounter(currentMapName, encRng);
-        if (enc == null) return;   // this world has no random encounters yet
+        if (enc == null)
+            return; // this world has no random encounters yet
         stepsSinceBattle = 0;
         startBattle(enc.enemy, 1, enc.boss);
     }
@@ -352,13 +388,14 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         player.unlock();
         playLevelScreenState = PlayLevelScreenState.RUNNING;
         if (result == Battle.BattleResult.DEFEAT) {
-            // the knight fell: show the game-over screen, which then sends him back to the last named location
+            // the knight fell: show the game-over screen, which then sends him back to the
+            // last named location
             player.lock();
             gameOverScreen = new GameOverScreen(lastPlace != null ? lastPlace.name : "the start");
             gameOverScreen.initialize();
             playLevelScreenState = PlayLevelScreenState.GAME_OVER;
         }
-        // VICTORY: XP and gold were already given by the battle.  FLED: nothing to do.
+        // VICTORY: XP and gold were already given by the battle. FLED: nothing to do.
     }
 
     @Override
@@ -373,7 +410,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     // and playerX and playerY are the player's new coordinates in that map.
     public void onMapChange(String mapName, float playerX, float playerY) {
         map = buildMap(mapName);
-        currentMapName = mapName;   // BATTLE
+        currentMapName = mapName; // BATTLE
         map.setFlagManager(flagManager);
         player = new Knight(playerX, playerY);
         player.setMap(map);
@@ -390,11 +427,14 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         trackPlace();
     }
 
-    // creates the maps added for world 3 and the world 2 guild hall, and hands every other name to createMap
+    // creates the maps added for world 3 and the world 2 guild hall, and hands
+    // every other name to createMap
     private Map buildMap(String mapName) {
         switch (mapName) {
             case "world3_map":
                 return new World3Map();
+            case "world4_map":
+                return new World4Map();
             case "guild_hall_map_world2":
                 return new World2GuildHallMap();
             default:
@@ -427,19 +467,19 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
             case RUNNING:
                 map.draw(player, graphicsHandler);
                 coinCountDisplay.draw(graphicsHandler);
-                //DISPLAY XP
+                // DISPLAY XP
                 xpDisplay.draw(graphicsHandler);
-                graphicsHandler.drawFilledRectangle(77, 8, 307, 25,new Color(0,0,0));
-                graphicsHandler.drawFilledRectangle(80,10,30,20,new Color(204,255,204));
-                graphicsHandler.drawFilledRectangle(110,10,30,20,new Color(188, 246, 188));
-                graphicsHandler.drawFilledRectangle(140,10,30,20,new Color(165, 243, 165));
-                graphicsHandler.drawFilledRectangle(170,10,30,20,new Color(141, 244, 141));
-                graphicsHandler.drawFilledRectangle(200,10,30,20,new Color(113, 244, 113));
-                graphicsHandler.drawFilledRectangle(230,10,30,20,new Color(93, 246, 93));
-                graphicsHandler.drawFilledRectangle(260,10,30,20,new Color(66, 243, 66));
-                graphicsHandler.drawFilledRectangle(290,10,30,20,new Color(49, 243, 49, 216));
-                graphicsHandler.drawFilledRectangle(320,10,30,20,new Color(24, 243, 24, 163));
-                graphicsHandler.drawFilledRectangle(350,10,30,20,new Color(0, 255, 0, 115));
+                graphicsHandler.drawFilledRectangle(77, 8, 307, 25, new Color(0, 0, 0));
+                graphicsHandler.drawFilledRectangle(80, 10, 30, 20, new Color(204, 255, 204));
+                graphicsHandler.drawFilledRectangle(110, 10, 30, 20, new Color(188, 246, 188));
+                graphicsHandler.drawFilledRectangle(140, 10, 30, 20, new Color(165, 243, 165));
+                graphicsHandler.drawFilledRectangle(170, 10, 30, 20, new Color(141, 244, 141));
+                graphicsHandler.drawFilledRectangle(200, 10, 30, 20, new Color(113, 244, 113));
+                graphicsHandler.drawFilledRectangle(230, 10, 30, 20, new Color(93, 246, 93));
+                graphicsHandler.drawFilledRectangle(260, 10, 30, 20, new Color(66, 243, 66));
+                graphicsHandler.drawFilledRectangle(290, 10, 30, 20, new Color(49, 243, 49, 216));
+                graphicsHandler.drawFilledRectangle(320, 10, 30, 20, new Color(24, 243, 24, 163));
+                graphicsHandler.drawFilledRectangle(350, 10, 30, 20, new Color(0, 255, 0, 115));
                 graphicsHandler.drawFilledRectangle(80 + (xp * 3), 10, 300 - (xp * 3), 20, Color.LIGHT_GRAY);
                 drawSaveMessage(graphicsHandler);
                 break;
@@ -453,7 +493,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
             case INVENTORY:
                 inventoryScreen.draw(graphicsHandler);
                 break;
-            case BATTLE:   // BATTLE
+            case BATTLE: // BATTLE
                 battleScreen.draw(graphicsHandler);
                 break;
             case ENCOUNTER:
@@ -465,12 +505,14 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         }
     }
 
-    // the discovered places of the world the knight is in (each world has its own buttons; going back to a world shows
+    // the discovered places of the world the knight is in (each world has its own
+    // buttons; going back to a world shows
     // its buttons again)
     private java.util.List<NamedLocations.Place> waypointList() {
         java.util.List<NamedLocations.Place> out = new java.util.ArrayList<>();
         for (NamedLocations.Place p : NamedLocations.all())
-            if (p.map.equals(currentMapName) && discovered.contains(p) && out.size() < MAX_WAYPOINTS) out.add(p);
+            if (p.map.equals(currentMapName) && discovered.contains(p) && out.size() < MAX_WAYPOINTS)
+                out.add(p);
         return out;
     }
 
@@ -480,40 +522,50 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         return new java.awt.Rectangle(800 - size - 14, 70 + i * (size + gap), size, size);
     }
 
-    // the JUMP buttons down the right side of the screen: click one to travel there.
-    // A new button appears the first time the knight discovers a place; the one for the current place is lit green.
+    // the JUMP buttons down the right side of the screen: click one to travel
+    // there.
+    // A new button appears the first time the knight discovers a place; the one for
+    // the current place is lit green.
     private void drawWaypointButtons(GraphicsHandler gh) {
         java.util.List<NamedLocations.Place> list = waypointList();
-        if (list.size() < 2) return;   // nothing to jump to yet
+        if (list.size() < 2)
+            return; // nothing to jump to yet
         Graphics2D g = gh.getGraphics();
         java.awt.Rectangle first = waypointButton(0);
-        hudFont.draw(gh, "JUMP", first.x + first.width / 2 - hudFont.getTextWidth("JUMP", 2, 1) / 2, first.y - 22, 2, 1, new Color(255, 240, 200));
+        hudFont.draw(gh, "JUMP", first.x + first.width / 2 - hudFont.getTextWidth("JUMP", 2, 1) / 2, first.y - 22, 2, 1,
+                new Color(255, 240, 200));
         for (int i = 0; i < list.size(); i++) {
             NamedLocations.Place p = list.get(i);
             java.awt.Rectangle r = waypointButton(i);
             boolean here = p == lastPlace;
             boolean hover = r.contains(MouseInput.getX(), MouseInput.getY());
-            g.setColor(here ? new Color(70, 150, 80, 230) : (hover ? new Color(90, 72, 40, 235) : new Color(30, 26, 22, 220)));
+            g.setColor(here ? new Color(70, 150, 80, 230)
+                    : (hover ? new Color(90, 72, 40, 235) : new Color(30, 26, 22, 220)));
             g.fillRect(r.x, r.y, r.width, r.height);
             g.setColor(here ? new Color(190, 240, 190) : (hover ? new Color(255, 230, 160) : new Color(214, 178, 110)));
             g.drawRect(r.x, r.y, r.width, r.height);
             String n = String.valueOf(i + 1);
-            hudFont.draw(gh, n, r.x + r.width / 2 - hudFont.getTextWidth(n, 3, 1) / 2, r.y + r.height / 2 - hudFont.getCapHeight(3) / 2, 3, 1, Color.WHITE);
-            {   // the place name beside its button (brighter when you point at it)
+            hudFont.draw(gh, n, r.x + r.width / 2 - hudFont.getTextWidth(n, 3, 1) / 2,
+                    r.y + r.height / 2 - hudFont.getCapHeight(3) / 2, 3, 1, Color.WHITE);
+            { // the place name beside its button (brighter when you point at it)
                 String name = p.name.toUpperCase();
                 int tw = hudFont.getTextWidth(name, 1, 1);
                 g.setColor(new Color(0, 0, 0, 160));
                 g.fillRect(r.x - tw - 14, r.y + r.height / 2 - 8, tw + 10, 16);
-                hudFont.draw(gh, name, r.x - tw - 9, r.y + r.height / 2 - hudFont.getCapHeight(1) / 2, 1, 1, here ? new Color(190, 240, 190) : new Color(255, 240, 200));
+                hudFont.draw(gh, name, r.x - tw - 9, r.y + r.height / 2 - hudFont.getCapHeight(1) / 2, 1, 1,
+                        here ? new Color(190, 240, 190) : new Color(255, 240, 200));
             }
         }
     }
 
-    // the place name that slides in at the top when the knight enters a named location
+    // the place name that slides in at the top when the knight enters a named
+    // location
     private void drawPlaceBanner(GraphicsHandler gh) {
-        if (bannerTimer <= 0 || lastPlace == null) return;
+        if (bannerTimer <= 0 || lastPlace == null)
+            return;
         int a = Math.min(255, Math.min(bannerTimer * 8, (150 - bannerTimer) * 8));
-        if (a <= 0) return;
+        if (a <= 0)
+            return;
         int w = bannerFont.getTextWidth(lastPlace.name, 3, 2);
         Graphics2D g = gh.getGraphics();
         g.setColor(new Color(0, 0, 0, a * 140 / 255));
@@ -521,20 +573,24 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         bannerFont.draw(gh, lastPlace.name, 400 - w / 2, 68, 3, 2, new Color(255, 235, 190, a));
         if (bannerNew) {
             String tag = "NEW WAYPOINT UNLOCKED";
-            bannerFont.draw(gh, tag, 400 - bannerFont.getTextWidth(tag, 1, 1) / 2, 100, 1, 1, new Color(150, 220, 150, a));
+            bannerFont.draw(gh, tag, 400 - bannerFont.getTextWidth(tag, 1, 1) / 2, 100, 1, 1,
+                    new Color(150, 220, 150, a));
         }
     }
 
-    // SAVE: writes the current game to the given slot. Returns true if it was written
+    // SAVE: writes the current game to the given slot. Returns true if it was
+    // written
     public boolean saveGame(int slot) {
         return Save.save(slot, createSaveData());
     }
 
-    // SAVE: replaces the current game with the one in the given slot. Returns false (and changes nothing) if the
+    // SAVE: replaces the current game with the one in the given slot. Returns false
+    // (and changes nothing) if the
     // slot is empty or unreadable
     public boolean loadGame(int slot) {
         SaveData data = Save.load(slot);
-        if (data == null) return false;
+        if (data == null)
+            return false;
         applySaveData(data);
         return true;
     }
@@ -555,7 +611,9 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         data.baseDEF = player.getBaseDEF() / player.getDefModifier();
         data.baseSPD = player.getBaseSPD() / player.getSpdModifier();
         data.gold = PlayerData.getCurrency();
-        for (NamedLocations.Place p : NamedLocations.all()) if (discovered.contains(p)) data.discoveredPlaces.add(p.name);
+        for (NamedLocations.Place p : NamedLocations.all())
+            if (discovered.contains(p))
+                data.discoveredPlaces.add(p.name);
         data.lastPlace = lastPlace != null ? lastPlace.name : null;
         for (Item item : inventory.getAllItems()) {
             data.items.add(new SaveData.ItemSave(item.getClass().getName(), item.getItemStats().getLvl(),
@@ -568,17 +626,20 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private void applySaveData(SaveData data) {
         PlayerData.setCurrency(data.gold);
 
-        // inventory first, so the gear's max HP bonus is in place before the player's HP is restored
+        // inventory first, so the gear's max HP bonus is in place before the player's
+        // HP is restored
         inventory.clear();
         for (SaveData.ItemSave saved : data.items) {
             Item item = createItem(saved.className);
-            if (item == null) continue;
+            if (item == null)
+                continue;
             item.getItemStats().restore(saved.level, saved.xp, saved.durability);
             inventory.addItem(item);
-            if (saved.equipped) inventory.toggleItemEquip(inventory.getAllItems().size() - 1);
+            if (saved.equipped)
+                inventory.toggleItemEquip(inventory.getAllItems().size() - 1);
         }
 
-        onMapChange(data.mapName, data.playerX, data.playerY);   // builds a fresh knight on the saved map
+        onMapChange(data.mapName, data.playerX, data.playerY); // builds a fresh knight on the saved map
         try {
             player.setFacingDirection(Direction.valueOf(data.facingDirection));
         } catch (IllegalArgumentException e) {
@@ -591,8 +652,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         discovered.clear();
         lastPlace = null;
         for (NamedLocations.Place p : NamedLocations.all()) {
-            if (data.discoveredPlaces.contains(p.name)) discovered.add(p);
-            if (p.name.equals(data.lastPlace)) lastPlace = p;
+            if (data.discoveredPlaces.contains(p.name))
+                discovered.add(p);
+            if (p.name.equals(data.lastPlace))
+                lastPlace = p;
         }
 
         stepsSinceBattle = 0;
@@ -601,8 +664,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         playLevelScreenState = PlayLevelScreenState.RUNNING;
     }
 
-    // SAVE: rebuilds an item from its class name. Every item has a public constructor that takes its sprite sheet
-    // (null makes it load its own). Returns null if the class no longer exists, so an old save still loads
+    // SAVE: rebuilds an item from its class name. Every item has a public
+    // constructor that takes its sprite sheet
+    // (null makes it load its own). Returns null if the class no longer exists, so
+    // an old save still loads
     private static Item createItem(String className) {
         try {
             return Class.forName(className).asSubclass(Item.class)
@@ -619,7 +684,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     }
 
     private void drawSaveMessage(GraphicsHandler gh) {
-        if (saveMessageTimer <= 0 || saveMessage == null) return;
+        if (saveMessageTimer <= 0 || saveMessage == null)
+            return;
         int w = hudFont.getTextWidth(saveMessage, 2, 1);
         Graphics2D g = gh.getGraphics();
         g.setColor(new Color(0, 0, 0, 160));
@@ -639,8 +705,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         screenCoordinator.setGameState(GameState.MENU);
     }
 
-    //Closes Attack Window
-    public void closeAttackWindow(){
+    // Closes Attack Window
+    public void closeAttackWindow() {
         playLevelScreenState = PlayLevelScreenState.RUNNING;
     }
 
@@ -652,13 +718,16 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
 
     // pushes the max HP bonus of the equipped gear into the player
     private void syncGearHealth() {
-        if (player != null && inventory != null) player.setBonusMaxHP(BattleMath.bonusMaxHp(inventory));
+        if (player != null && inventory != null)
+            player.setBonusMaxHP(BattleMath.bonusMaxHp(inventory));
     }
 
-    public Inventory getInventory() { return inventory; }
+    public Inventory getInventory() {
+        return inventory;
+    }
 
     // This enum represents the different states this screen can be in
     private enum PlayLevelScreenState {
-        RUNNING, LEVEL_COMPLETED, ATTACK_WINDOW,INVENTORY, BATTLE, ENCOUNTER, GAME_OVER
+        RUNNING, LEVEL_COMPLETED, ATTACK_WINDOW, INVENTORY, BATTLE, ENCOUNTER, GAME_OVER
     }
 }
