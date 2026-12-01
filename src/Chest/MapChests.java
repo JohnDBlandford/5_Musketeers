@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Random;
 
 // The part of the chest wiring that needs a real Map (ChestSetup is the part that does not). Call install() on a freshly built
-// map BEFORE map.preloadScripts(), so the chests' scripts get initialised with everything else.
+// map BEFORE map.preloadScripts(), so the chests' scripts get initialized with everything else.
 //  - maps with no world in their name (the Guild Hall, test and blank maps) get no chests
 //  - walkable = the tile's type is PASSABLE. The flood fill starts at the map's own player start tile, so a fast travel into
 //    a sealed pocket on the first visit cannot decide where the chests go for the whole game
@@ -24,6 +24,13 @@ import java.util.Random;
 public final class MapChests {
     private MapChests() {}
 
+    /**
+     * @author Derek
+     * @param map the map object that the chest is associated with
+     * @param mapName the map name that the chest is in
+     * @param registry the chest registry
+     * @param random the random seed for placement
+     */
     public static void install(Map map, String mapName, ChestRegistry registry, Random random) {
         if (!ChestWorlds.hasWorld(mapName)) return;
 

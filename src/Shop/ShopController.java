@@ -12,8 +12,8 @@ import java.util.Objects;
 // - openBlacksmith() shows the blacksmith panel. It needs no world (an item's world comes from the registry) and restocks nothing.
 // - update() and draw() reach only the panel that was opened, and close() runs onClosed (PlayLevelScreen passes player::unlock).
 public final class ShopController {
-    public static final int MIN_WORLD = 1;
-    public static final int MAX_WORLD = 4;
+    private static final int MIN_WORLD = 1;
+    private static final int MAX_WORLD = 4;
 
     // What the controller needs from the UI. MerchantScreen and BlacksmithScreen implement this.
     // the blacksmith is always told world 0, which its panel ignores
@@ -27,26 +27,40 @@ public final class ShopController {
     private final IMerchant merchant;
     private final Panel merchantPanel;
     private final Panel blacksmithPanel;   // null when built without a blacksmith
+    private final Panel enchantPanel; // null when built without an enchant table
     private final Runnable onClosed;
     private Panel activePanel = null;      // the panel that was opened, null while closed
     private boolean open = false;
 
     // a controller for the merchant only
     public ShopController(GameClock clock, IMerchant merchant, Panel merchantPanel, Runnable onClosed) {
-        this.clock = Objects.requireNonNull(clock, "clock");
-        this.merchant = Objects.requireNonNull(merchant, "merchant");
-        this.merchantPanel = Objects.requireNonNull(merchantPanel, "panel");
+        this.clock = Objects.requireNonNull(clock, "clock not set");
+        this.merchant = Objects.requireNonNull(merchant, "merchant not set");
+        this.merchantPanel = Objects.requireNonNull(merchantPanel, "panel not set");
         this.blacksmithPanel = null;
-        this.onClosed = Objects.requireNonNull(onClosed, "onClosed");
+        this.enchantPanel = null;
+        this.onClosed = Objects.requireNonNull(onClosed, "onClosed not set. Attach a Runnable.");
     }
 
     // a controller for the merchant and the blacksmith
     public ShopController(GameClock clock, IMerchant merchant, Panel merchantPanel, Panel blacksmithPanel, Runnable onClosed) {
-        this.clock = Objects.requireNonNull(clock, "clock");
-        this.merchant = Objects.requireNonNull(merchant, "merchant");
-        this.merchantPanel = Objects.requireNonNull(merchantPanel, "panel");
-        this.blacksmithPanel = Objects.requireNonNull(blacksmithPanel, "blacksmith panel");
-        this.onClosed = Objects.requireNonNull(onClosed, "onClosed");
+        this.clock = Objects.requireNonNull(clock, "clock not set");
+        this.merchant = Objects.requireNonNull(merchant, "merchant not set");
+        this.merchantPanel = Objects.requireNonNull(merchantPanel, "merchant panel not set");
+        this.blacksmithPanel = Objects.requireNonNull(blacksmithPanel, "blacksmith panel not set");
+        this.enchantPanel = null;
+        this.onClosed = Objects.requireNonNull(onClosed, "onClosed not set. Attach a Runnable. ");
+    }
+
+    // a controller for the enchants
+    public ShopController(GameClock clock, IMerchant merchant, Panel merchantPanel, Panel blacksmithPanel, Panel enchantPanel,
+                          Runnable onClosed) {
+        this.clock = Objects.requireNonNull(clock, "clock not set");
+        this.merchant = Objects.requireNonNull(merchant, "merchant not set");
+        this.merchantPanel = Objects.requireNonNull(merchantPanel, "merchant panel not set");
+        this.blacksmithPanel = Objects.requireNonNull(blacksmithPanel, "blacksmith panel not set");
+        this.enchantPanel = Objects.requireNonNull(enchantPanel, "enchant panel not set");
+        this.onClosed = Objects.requireNonNull(onClosed, "onClosed not set. Attach a Runnable.");
     }
 
     public boolean isOpen() { return open; }
@@ -89,5 +103,15 @@ public final class ShopController {
 
     public void draw(GraphicsHandler graphicsHandler) {
         if (open) activePanel.draw(graphicsHandler);
+    }
+
+    public void openEnchantTable(int world) {
+        if (enchantPanel == null) throw new IllegalStateException("enchant panel cannot be null");
+        if (isOpen()) return;
+        if (world > MAX_WORLD || world < MIN_WORLD) throw new IllegalArgumentException("world " + world + " is too high or too low. " +
+                "Must be between " + MIN_WORLD + "and " + MAX_WORLD);
+        open = true;
+        activePanel = enchantPanel;
+        enchantPanel.onOpen(world);
     }
 }

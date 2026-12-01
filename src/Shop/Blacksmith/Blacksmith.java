@@ -14,7 +14,7 @@ import java.awt.image.BufferedImage;
 import java.util.*;
 
 // The blacksmith combines two copies of the same item into one at full durability (like an anvil): the better copy is kept
-// and repaired, the other is used up, and the player pays BlacksmithConfig's fee in gold. Stateless: gold lives in PlayerData
+// and repaired, the other is used up (its enchantments move onto the keeper), and the player pays BlacksmithConfig's fee in gold. Stateless: gold lives in PlayerData
 // and the items live in the Inventory, so one instance can be shared.
 public class Blacksmith implements IBlacksmith {
     private static SpriteSheet spriteSheet;
@@ -41,7 +41,7 @@ public class Blacksmith implements IBlacksmith {
     // item the registry does not know throws, so a missing fee can never become a free repair
     @Override
     public int getRepairFee(Item item) {
-        Objects.requireNonNull(item, "item");
+        Objects.requireNonNull(item, "item not found");
         ItemEntry entry = ItemRegistry.getEntry(item.getItemName());
         return BlacksmithConfig.getRepairFee(item.getItemRarity(), entry.world());
     }
@@ -50,7 +50,7 @@ public class Blacksmith implements IBlacksmith {
     // Inventory.removeBrokenItem anyway and can't be repaired, so it is never offered
     @Override
     public List<List<Item>> getCombinableGroups(Inventory inventory) {
-        Objects.requireNonNull(inventory, "inventory");
+        Objects.requireNonNull(inventory, "inventory cannot be combined");
         Map<String, List<Item>> byName = new LinkedHashMap<>();
         for (Item item : inventory.getAllItems()) {
             if (item.getItemStats().isBroken()) continue;
@@ -67,17 +67,17 @@ public class Blacksmith implements IBlacksmith {
     // matter. checks nothing else and changes nothing, so the screen can use it to preview a combine
     @Override
     public Item pickKeeper(Item a, Item b) {
-        Objects.requireNonNull(a, "a");
-        Objects.requireNonNull(b, "b");
+        Objects.requireNonNull(a, "a item cannot be found");
+        Objects.requireNonNull(b, "b item cannot be found");
         return outranks(b, a) ? b : a;
     }
 
     // all checks run before anything changes, so a rejected combine costs nothing
     @Override
     public CombineResult combine(Item a, Item b, Inventory inventory) {
-        Objects.requireNonNull(a, "a");
-        Objects.requireNonNull(b, "b");
-        Objects.requireNonNull(inventory, "inventory");
+        Objects.requireNonNull(a, "a item not set");
+        Objects.requireNonNull(b, "b item not set");
+        Objects.requireNonNull(inventory, "inventory not set");
 
         List<Item> pack = inventory.getAllItems();
         if (!pack.contains(a) || !pack.contains(b)) return CombineResult.NOT_IN_INVENTORY;
@@ -96,6 +96,10 @@ public class Blacksmith implements IBlacksmith {
         inventory.removeItem(fodder);
         if (fodderWasEquipped) inventory.toggleItemEquip(inventory.getAllItems().indexOf(keeper));
 
+        // the fodder's enchantments move onto the keeper, each one at the higher of the two levels (never added together,
+        // which would get around the world cap). this is after the fee, so a rejected combine merges nothing
+        keeper.getEnchants().mergeHigher(fodder.getEnchants());
+
         ItemStats stats = keeper.getItemStats();
         stats.repairItem(stats.getItemMaxDurability());
         return CombineResult.SUCCESS;
@@ -103,6 +107,8 @@ public class Blacksmith implements IBlacksmith {
 
     // true if first is strictly better than second: a higher level, or the same level and more xp
     private static boolean outranks(Item first, Item second) {
+        Objects.requireNonNull(first, "first item cannot be null");
+        Objects.requireNonNull(second, "second item cannot be null");
         ItemStats f = first.getItemStats();
         ItemStats s = second.getItemStats();
         if (f.getLvl() != s.getLvl()) return f.getLvl() > s.getLvl();

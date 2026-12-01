@@ -12,6 +12,7 @@ import Level.Map;
 import Level.NPC;
 import Scripts.BlacksmithBuildingScript;
 import Scripts.DoorScript;
+import Scripts.EnchantTableBuildingScript;
 import Scripts.ShopBuildingScript;
 import Shop.Blacksmith.Blacksmith;
 import Shop.Merchant.Merchant;
@@ -19,7 +20,6 @@ import Tilesets.*;
 import Utils.Point;
 
 public class GuildHallMap extends Map {
-
     public GuildHallMap() {
         super("guild_hall_map.txt", new TavernTileset());
         this.playerStartPosition = new Point(0, 0);
@@ -56,6 +56,10 @@ public class GuildHallMap extends Map {
     // BLACKSMITH: the blacksmith's spot is the right side of the hall (the weapon-rack row at the right, tile id 39 like the
     // merchant's racks). Stand next to one of these tiles and press ENTER. {column, row}
     private static final int[][] BLACKSMITH_TILES = {{15, 8}, {16, 8}, {17, 8}};
+
+    // ENCHANT TABLE: the enchanter's spot is the top wall right next to the merchant's racks (tile ids 38, 38 and 43, all solid).
+    // Stand on the floor row below one of these tiles and press ENTER. {column, row}
+    private static final int[][] ENCHANT_TILES = {{4, 1}, {5, 1}, {6, 1}};
 
     @Override
     public ArrayList<NPC> loadNPCs() {
@@ -103,6 +107,9 @@ public class GuildHallMap extends Map {
         }
         for (int[] tile : BLACKSMITH_TILES) {
             getMapTile(tile[0], tile[1]).setInteractScript(new BlacksmithBuildingScript());
+        }
+        for (int[] tile : ENCHANT_TILES) {
+            getMapTile(tile[0], tile[1]).setInteractScript(new EnchantTableBuildingScript());
         }
     }
 

@@ -1,6 +1,9 @@
 package Screens;
 
 import BattleSystem.BattleUI;
+import Enchantment.Enchantment;
+import Enchantment.Enchantment.EnchantmentType;
+import Enchantment.EnchantmentConfig;
 import Engine.*;
 import Item.Consumable.Consumable;
 import Item.Item;
@@ -11,14 +14,14 @@ import inventory.Inventory;
 import Item.ItemStats;
 
 import java.awt.*;
+import java.awt.geom.AffineTransform;
+import java.util.*;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 
 // The inventory, drawn with the same pixel font (VCR OSD Mono) as the title screen and the battle screens.
 public final class InventoryScreen extends Screen {
-    private KeyLocker keyLocker = new KeyLocker();
-    private PlayLevelScreen playLevelScreen;
+    private final KeyLocker keyLocker = new KeyLocker();
+    private final PlayLevelScreen playLevelScreen;
     private SpriteFont instructions;
     private static final int COLS = 5;
     private static final int ROWS = 4;
@@ -32,6 +35,7 @@ public final class InventoryScreen extends Screen {
     private static final Color GOLD = new Color(230, 190, 40); // a value that has stopped growing with level
     private static final Color BAR_BACK = new Color(20, 20, 20);
     private static final Color XP_COLOR = new Color(80, 140, 220);
+    private static final Color ENCHANT_COLOR = new Color(175, 130, 235);   // the enchantments on an item, so they stand apart from the base buffs
     private static final Color DURABILITY_HIGH = new Color(80, 170, 80);
     private static final Color DURABILITY_MID = new Color(220, 190, 50);
     private static final Color DURABILITY_LOW = new Color(200, 60, 60);
@@ -47,10 +51,7 @@ public final class InventoryScreen extends Screen {
     private int panelX, panelY, panelW, panelH, slotsY, equipX, gridX, detailX, detailW, detailH;
     private final int screenWidth = ScreenManager.getScreenWidth();
     private final int screenHeight = ScreenManager.getScreenHeight();
-    private static final boolean DEBUG_KEYS = true;
-    // for debug: W subtracts 10 durability, I gives 500 xp to selected item
-    private static final Key[] INPUT_KEYS = DEBUG_KEYS ? new Key[]{ Key.ESC, Key.UP, Key.DOWN, Key.LEFT, Key.RIGHT, Key.ENTER, Key.I, Key.W }
-            : new Key[]{Key.ESC, Key.UP, Key.DOWN, Key.LEFT, Key.RIGHT, Key.ENTER};
+    private static final Key[] INPUT_KEYS = new Key[]{ Key.ESC, Key.UP, Key.DOWN, Key.LEFT, Key.RIGHT, Key.ENTER, Key.I, Key.W };
 
     public InventoryScreen(PlayLevelScreen playLevelScreen) {
         this.playLevelScreen = playLevelScreen;
@@ -97,8 +98,6 @@ public final class InventoryScreen extends Screen {
                 case LEFT -> col = Math.max(0, col - 1);
                 case RIGHT -> col = Math.min(COLS - 1, col + 1);
                 case ENTER -> activateSelected();
-                case W -> debugDmgSelected();
-                case I -> debugAddXpToSelected();
                 default -> {}
             }
         }
@@ -130,17 +129,6 @@ public final class InventoryScreen extends Screen {
         List<Item> items = playLevelScreen.getInventory().getAllItems();
         int idx = row * COLS + col;
         return idx < items.size() ? items.get(idx) : null;
-    }
-
-    // debug only methods
-    private void debugDmgSelected() {
-        Item item = selectedItem();
-        if (item != null) item.getItemStats().damageItem(10);
-    }
-
-    private void debugAddXpToSelected() {
-        Item item = selectedItem();
-        if (item != null) item.getItemStats().addXp(50000);
     }
 
     @Override
@@ -180,7 +168,7 @@ public final class InventoryScreen extends Screen {
     // draws one line of pixel-font body text with its capitals' top edge at y, enlarged by DETAIL_ZOOM
     private static void bodyText(GraphicsHandler g, String s, int x, int y, int width, Color color) {
         Graphics2D g2 = g.getGraphics();
-        java.awt.geom.AffineTransform saved = g2.getTransform();
+        AffineTransform saved = g2.getTransform();
         Object hint = g2.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
         g2.translate(x, y);
         g2.scale(DETAIL_ZOOM, DETAIL_ZOOM);
@@ -216,7 +204,22 @@ public final class InventoryScreen extends Screen {
             y = statLine(graphicsHandler, entry.getKey().toString().replace('_', ' '), formatBuff(entry.getKey(), entry.getValue()),
                     x, y, width, item.isBuffCapped(entry.getKey()) ? GOLD : Color.white);
         }
+        y = drawEnchants(graphicsHandler, item, x, y, width);
         drawStats(graphicsHandler, item, x, y, width);
+    }
+
+    // one line per enchantment the item carries, like "Sharpness II  +12%", in enum order. Nothing is drawn (and y does not move)
+    // for an item with no enchantments. returns the y where the next line starts
+    private static int drawEnchants(GraphicsHandler g, Item item, int x, int y, int width) {
+        Objects.requireNonNull(item, "item cannot be null");
+        List<Map.Entry<EnchantmentType, Integer>> enchants = item.getEnchants().asMap().entrySet().stream()
+                .sorted(Comparator.comparingInt((Map.Entry<EnchantmentType, Integer> entry) -> entry.getKey().ordinal()))
+                .toList();
+        for (Map.Entry<Enchantment.EnchantmentType, Integer> entry : enchants) {
+            y = statLine(g, entry.getKey().getDisplayName() + " " + Enchantment.toRoman(entry.getValue()),
+                    "+" + formatPercent(EnchantmentConfig.getEffect(entry.getKey(), entry.getValue())), x, y, width, ENCHANT_COLOR);
+        }
+        return y;
     }
 
     // this method draws everything below the dividing line: lvl, xp, durability, then atk, def, spd and bhp
@@ -228,7 +231,7 @@ public final class InventoryScreen extends Screen {
         g.drawFilledRectangle(x, y, width, 2, SLOT_BORDER);   // the divider between the old and the new
         y += 10;
 
-        y = statLine(g, "Level", stats.getLvl() + " / " + ItemStats.MAX_LVL, x, y, width, Color.white);
+        y = statLine(g, "Level", stats.getLvl() + " / " + ItemStats.getMaxLvl(), x, y, width, Color.white);
 
         y = statLine(g, "XP", stats.isMaxLvl() ? "MAX" : stats.getXp() + " / " + stats.getXpToNextLvl(), x, y, width, Color.white);
         drawBar(g, x, y - 3, width, 8, stats.getXpBarFullness(), XP_COLOR);   // the bar sits right under the text
@@ -256,7 +259,7 @@ public final class InventoryScreen extends Screen {
         int width = detailW - 24;
         int nameLineH = BattleUI.font().getCapHeight(NAME_SCALE) + 8;
         int nameChars = Math.max(1, width / (6 * NAME_SCALE));
-        for (String line : BattleUI.wrap(ItemNames.prettyName(consumable.getItemName()), nameChars)) {
+        for (String line : BattleUI.wrap(ItemNames.getPrettyName(consumable.getItemName()), nameChars)) {
             BattleUI.text(g, line, x, y, NAME_SCALE, rarityColor(consumable.getItemRarity()));
             y += nameLineH;
         }
