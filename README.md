@@ -1,9 +1,10 @@
 # SER225 RPG Game
 
 ## What is this?
-This is a game created for Quinnipiac's SER225 Agile Development class.
-Students will be paired up in teams for an entire semester, and will utilize agile development to work further on this game.
-This usually involves adding features and fixing bugs (I'm sure there are bugs...)
+This is a turn-based RPG built by The 5 Musketeers for Quinnipiac's SER225 class, Fall of 2026. 
+Over the semester our group used agile sprints to build on professor Alex Thimineur's base RPG engine and turn it into a fully working game. 
+Explore a world falling apart, uncover the story behind what went wrong, and battle enemies in turn-based combat as you collect gear and grow stronger along the way.
+
 
 ## How to run this project?
 I did not use any external libraries for this, so you can clone this repo as is and run it out of the box with Java (min version 8).
@@ -19,4 +20,5 @@ It can be accessed at [https://a-r-t.github.io/SER-225-Game-RPG/](https://a-r-t.
 Changes to content in the `docs` folder will not show up on the website unless they are pushed to the `master` branch.
 
 ## Credits
-**Alex Thimineur**: Programmed the game, made the art.
+**Alex Thimineur:** Programmed the base game and made the for the base game. (See base game: [https://a-r-t.github.io/SER-225-Game-RPG/])  
+**Spencer Horowitz, Derek Homel, Ronan Sheehan, John Blandford, Nicholas Obando:** Added new art, features, and core gameplay mechanics to the base game.
