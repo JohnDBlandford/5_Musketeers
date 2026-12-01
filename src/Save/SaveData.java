@@ -33,6 +33,13 @@ public class SaveData {
     // made before the story existed; those load as a fresh story.
     public String story = "";
 
+    // DAY/NIGHT: the time of day (0..1, 0 = midnight) and the day number. Saves made before day/night load at 8 in the morning
+    public float dayTime = 8f / 24f;
+    public int dayCount = 1;
+
+    // PETS: the pets, helmets, luck, index and which eggs are open (PetState.serialize). Older saves load with no pets
+    public String pets = "";
+
     public static class ItemSave {
         public String className;
         public int level;
