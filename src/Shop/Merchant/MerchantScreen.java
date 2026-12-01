@@ -140,7 +140,15 @@ public final class MerchantScreen extends Screen implements ShopController.Panel
                 BufferedImage sprite = item.getItemLook().getSprite(0, 0);
                 g.drawImage(sprite, x + 4, y + 4, SLOT - 8, SLOT - 8);
             }
-        } else { drawPlaceholderLetter(g, consumableLetter(consumable(slot.id())), x, y); }
+        } else {
+            Consumable c = consumable(slot.id());
+            if (c != null && c.getItemLook() != null) {
+                BufferedImage sprite = c.getItemLook().getSprite(0, 0);
+                g.drawImage(sprite, x + 4, y + 4, SLOT - 8, SLOT - 8);
+            } else {
+                drawPlaceholderLetter(g, consumableLetter(c), x, y);
+            }
+        }
         if (slot.isSoldOut()) {
             g.drawFilledRectangle(x + 2, y + 2, SLOT - 4, SLOT - 4, SOLD_OUT_SHADE);
             BattleUI.textCenter(g, "SOLD", x + SLOT / 2, y + (SLOT - BattleUI.font().getCapHeight(1)) / 2,

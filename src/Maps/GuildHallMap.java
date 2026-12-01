@@ -3,13 +3,18 @@ package Maps;
 import java.util.ArrayList;
 
 import GameObject.Door;
+import GameObject.Frame;
+import Builders.FrameBuilder;
+import GameObject.SpriteSheet;
 import Level.Camera;
 import Level.EnhancedMapTile;
 import Level.Map;
+import Level.NPC;
 import Scripts.BlacksmithBuildingScript;
 import Scripts.DoorScript;
 import Scripts.ShopBuildingScript;
-
+import Shop.Blacksmith.Blacksmith;
+import Shop.Merchant.Merchant;
 import Tilesets.*;
 import Utils.Point;
 
@@ -17,8 +22,7 @@ public class GuildHallMap extends Map {
 
     public GuildHallMap() {
         super("guild_hall_map.txt", new TavernTileset());
-        this.playerStartPosition = new Point(0, 0); //
-
+        this.playerStartPosition = new Point(0, 0);
     }
 
     // where the front door drops the player. These are methods (not fields) because
@@ -53,6 +57,30 @@ public class GuildHallMap extends Map {
     // merchant's racks). Stand next to one of these tiles and press ENTER. {column, row}
     private static final int[][] BLACKSMITH_TILES = {{15, 8}, {16, 8}, {17, 8}};
 
+    @Override
+    public ArrayList<NPC> loadNPCs() {
+        ArrayList<NPC> npcs = new ArrayList<>();
+
+        // Merchant NPC (bottom sprite in Merchant.png) at tile (2, 2)
+        NPC merchantNpc = createStaticNpc(201, getMapTile(2, 2).getLocation(), Merchant.getSpriteSheet());
+        merchantNpc.setInteractScript(new ShopBuildingScript());
+        npcs.add(merchantNpc);
+
+        // Blacksmith NPC (top sprite in Merchant.png) at tile (16, 8)
+        NPC blacksmithNpc = createStaticNpc(202, getMapTile(16, 8).getLocation(), Blacksmith.getSpriteSheet());
+        blacksmithNpc.setInteractScript(new BlacksmithBuildingScript());
+        npcs.add(blacksmithNpc);
+
+        return npcs;
+    }
+
+    private static NPC createStaticNpc(int id, Point location, SpriteSheet sheet) {
+        Frame frame = new FrameBuilder(sheet.getSprite(0, 0), 0)
+                .withScale(3)
+                .build();
+        return new NPC(id, location.x, location.y, frame);
+    }
+
     // TEXTBOXES: the engine's Textbox moves to the TOP of the screen whenever Camera.isAtBottomOfMap() is true (so it doesn't
     // cover the player), which put the greeting over the gold display down by the blacksmith's racks. The hall is the only
     // map that needs this, so it swaps in a camera that never reports the bottom: every textbox here draws at the bottom. Only
@@ -77,4 +105,5 @@ public class GuildHallMap extends Map {
             getMapTile(tile[0], tile[1]).setInteractScript(new BlacksmithBuildingScript());
         }
     }
+
 }

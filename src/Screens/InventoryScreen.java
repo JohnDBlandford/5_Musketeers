@@ -276,9 +276,13 @@ public final class InventoryScreen extends Screen {
     private void drawConsumableSlot(GraphicsHandler g, int x, int y, Inventory.ConsumableStack stack) {
         g.drawFilledRectangleWithBorder(x, y, SLOT, SLOT, SLOT_FILL, SLOT_BORDER, 2);
         g.drawFilledRectangle(x + 4, y + 4, SLOT - 8, SLOT - 8, rarityColor(stack.consumable().getItemRarity()));
-        int scale = 3;
-        BattleUI.textCenter(g, stack.consumable().getItemName().substring(0, 1), x + SLOT / 2,
-                y + (SLOT - BattleUI.font().getCapHeight(scale)) / 2 - 4, scale, Color.white);
+        if (stack.consumable().getItemLook() != null) {
+            g.drawImage(stack.consumable().getItemLook().getSprite(0, 0), x + 4, y + 4, SLOT - 8, SLOT - 8);
+        } else {
+            int scale = 3;
+            BattleUI.textCenter(g, stack.consumable().getItemName().substring(0, 1), x + SLOT / 2,
+                    y + (SLOT - BattleUI.font().getCapHeight(scale)) / 2 - 4, scale, Color.white);
+        }
         BattleUI.textRight(g, "x" + stack.count(), x + SLOT - 6, y + SLOT - 6 - BattleUI.font().getCapHeight(1) - 2, 1, Color.white);
     }
 

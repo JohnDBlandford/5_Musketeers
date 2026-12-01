@@ -1,6 +1,9 @@
 package Shop.Merchant;
 
+import Engine.GraphicsHandler;
+import Engine.ImageLoader;
 import Game.PlayerData;
+import GameObject.SpriteSheet;
 import Item.Consumable.Consumable;
 import Item.Item;
 import Item.ItemEntry;
@@ -10,11 +13,32 @@ import Shop.GameClock;
 import Shop.PurchaseResult;
 import inventory.Inventory;
 
+import java.awt.image.BufferedImage;
 import java.util.*;
 
 // Sells gear and food to the player. Keeps a separate MerchantStock for each world and re-rolls a world's stock once
 // RESTOCK_INTERVAL_MINUTES of in-game time have passed since it was last rolled. The screen only sees this through IMerchant.
 public class Merchant implements IMerchant {
+    private static SpriteSheet spriteSheet;
+
+    public static SpriteSheet getSpriteSheet() {
+        if (spriteSheet == null) {
+            BufferedImage img = ImageLoader.load("Merchant.png");
+            int w = img.getWidth();
+            int h = img.getHeight() / 2;
+            spriteSheet = new SpriteSheet(img, w, h, 1, 0, false); // row 1 = bottom (Merchant)
+        }
+        return spriteSheet;
+    }
+
+    public BufferedImage getSprite() {
+        return getSpriteSheet().getSprite(0, 0);
+    }
+
+    public void draw(GraphicsHandler g, int x, int y, int width, int height) {
+        g.drawImage(getSprite(), x, y, width, height);
+    }
+
     private final GameClock clock;
     private final Random random;
     private final Map<Integer, MerchantStock> stocks = new HashMap<>();

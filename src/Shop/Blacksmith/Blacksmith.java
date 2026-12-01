@@ -1,18 +1,42 @@
 package Shop.Blacksmith;
 
+import Engine.GraphicsHandler;
+import Engine.ImageLoader;
 import Game.PlayerData;
+import GameObject.SpriteSheet;
 import Item.Item;
 import Item.ItemEntry;
 import Item.ItemStats;
 import Item.Registry.ItemRegistry;
 import inventory.Inventory;
 
+import java.awt.image.BufferedImage;
 import java.util.*;
 
 // The blacksmith combines two copies of the same item into one at full durability (like an anvil): the better copy is kept
 // and repaired, the other is used up, and the player pays BlacksmithConfig's fee in gold. Stateless: gold lives in PlayerData
 // and the items live in the Inventory, so one instance can be shared.
 public class Blacksmith implements IBlacksmith {
+    private static SpriteSheet spriteSheet;
+
+    public static SpriteSheet getSpriteSheet() {
+        if (spriteSheet == null) {
+            BufferedImage img = ImageLoader.load("Merchant.png");
+            int w = img.getWidth();
+            int h = img.getHeight() / 2;
+            spriteSheet = new SpriteSheet(img, w, h, 0, 0, false); // row 0 = top (Blacksmith)
+        }
+        return spriteSheet;
+    }
+
+    public BufferedImage getSprite() {
+        return getSpriteSheet().getSprite(0, 0);
+    }
+
+    public void draw(GraphicsHandler g, int x, int y, int width, int height) {
+        g.drawImage(getSprite(), x, y, width, height);
+    }
+
     // fee for combining copies of this item. the world comes from the registry (an Item does not store its own world), and an
     // item the registry does not know throws, so a missing fee can never become a free repair
     @Override
@@ -85,3 +109,4 @@ public class Blacksmith implements IBlacksmith {
         return f.getXp() > s.getXp();
     }
 }
+
