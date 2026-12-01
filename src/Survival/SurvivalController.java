@@ -26,6 +26,7 @@ public final class SurvivalController implements ISurvival {
 
     // fps (60 default, 30 in the slower mode)
     public SurvivalController(int fps) {
+        assert fps > 0;
         if (fps <= 0) throw new IllegalArgumentException("fps must be positive, but got: " + fps);
         this.framesPerPoint = (long) fps * REAL_SECONDS_PER_POINT;
         this.framesPerMinute = (long) fps * REAL_SECONDS_PER_GAME_MINUTE;
@@ -65,13 +66,13 @@ public final class SurvivalController implements ISurvival {
     // uses ONE of the named consumable. nothing is used up when it would change nothing (every stat it restores is already full)
     // or when the pack has none. The gains in the result are what really changed, clamped to what fits
     public SurvivalResult use(Inventory inventory, String itemName, float currHp, float maxHp) {
-        Objects.requireNonNull(inventory, "inventory");
-        Objects.requireNonNull(itemName, "itemName");
+        Objects.requireNonNull(inventory, "inventory not set");
+        Objects.requireNonNull(itemName, "itemName not set");
         Consumable consumable = findInPack(inventory, itemName);
         if (consumable == null) return new SurvivalResult(Outcome.NOT_FOUND, itemName, 0, 0, 0);
 
-        int hungerGain = Math.min(consumable.getHungerRestore(), Meter.MAX - hunger.getValue());
-        int hydrationGain = Math.min(consumable.getHydrationRestore(), Meter.MAX - hydration.getValue());
+        int hungerGain = Math.min(consumable.getHungerRestore(), Meter.getMaxMeter() - hunger.getValue());
+        int hydrationGain = Math.min(consumable.getHydrationRestore(), Meter.getMaxMeter() - hydration.getValue());
         int healthGain = (int) Math.min(consumable.getHealthRestore(), Math.max(0.0f, maxHp - currHp));
         if (hungerGain + hydrationGain + healthGain == 0) return new SurvivalResult(Outcome.NOTHING_TO_RESTORE, itemName, 0, 0, 0);
 

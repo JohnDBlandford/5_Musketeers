@@ -5,11 +5,13 @@ import BattleSystem.*;
 import Engine.GraphicsHandler;
 import Engine.Key;
 import Engine.Screen;
+import Enchantment.EnchantEffects;
 import Item.Item;
 import Level.Player;
 import NPCs.Enemy;
 import NPCs.World1.Dabbah;
 import NPCs.World4.GlitchEntity;
+import Wear.GearWear;
 import BattleSystem.Ability.Effect;
 import inventory.Inventory;
 import Pets.PetArt;
@@ -18,14 +20,12 @@ import Pets.PetState;
 
 import java.awt.*;
 import java.awt.geom.AffineTransform;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
+import java.util.*;
 import java.util.List;
-import java.util.Random;
-import java.util.Set;
+
+//For sound
+import Sound.Sound;
+import Sound.SoundManager;
 
 // The whole battle, laid out like the Pokemon HeartGold/SoulSilver battle screen:
 // the enemy stands on a platform in the upper right with its name plate at the top left, the knight is big in the lower left
@@ -70,12 +70,20 @@ import java.util.Set;
 // In a glitch battle EVERY box (text box, all three plates) is black with a static border and white text.
 // If the enemy falls while the glitch is still standing, the backdrop tears apart and the flashbacks loop behind the rips
 // until the glitch is gone (drawTornBackground).
-// TEST MODE (setTestMode, used by the T and P keys only): the knight takes no damage and has every move unlocked.
+// TEST MODE (setTestMode, used by the T and G keys only): the knight takes no damage and has every move unlocked.
 //
 // FINAL BOSS CHANGES (search for "FINAL BOSS:"): when the enemy is Dabbah, the battlefield is drawn by FinalBossPresentation
 // instead of the backdrop and sprites: a PS1-style 3D Dabbah (black dragon -> burning dragon -> five-headed hydra) over the
 // World 4 backdrop, with a Pokemon-style battle camera and an animation for every move. Dabbah's moves, damage, stat drops and
-// phases still come from Dabbah.java. The text waits for the animations (holdsScript / consumeImpact). In test mode, K drops Dabbah to 1 HP so the next hit sends it to its next form.
+// phases still come from Dabbah.java. The text waits for the animations (holdsScript / consumeImpact).
+// CINEMATIC CHANGES (search for "CINEMATIC:"): when a form falls, an anime-style cinematic plays (FinalBossCinematic), then
+// the transformation, then the fight goes on; the text is frozen while it plays. FinalBossPresentation.drawOverlay is drawn
+// over the HUD (the cinematic, its bars, the Judgement cut-in, rage embers, the danger heartbeat). Critical hits on Dabbah
+// get an impact frame. Dabbah's plate shows three pips: its forms left. TEST MODE (the G key): Dabbah's HP is held at 1,
+// so every hit ends a form and its cinematic plays (this replaces the K key, which dropped it to 1 HP once).
+// CODEX: every form of Dabbah the knight faces is unlocked in the Codex of Beasts (markDabbahForm), win or lose.
+// LOSING THE BEAM STRUGGLE kills the knight: the battle ends in a DEFEAT (game over), even in test mode (so it can be tested).
+// BALANCE: Dabbah can land CRITICAL HITS (Dabbah.critChance: 15% / 20% / 25% per form, x1.5 damage), each with an impact frame.
 // PETS CHANGES (search for "PETS:"): the pet in slot 1 of the pet screen (PetState.fighter) fights beside the knight. It stands
 // to his right, acts in speed order every round with the move the player picks for it (after the knight's choice, its 4 moves
 // replace the buttons) (a hit on an enemy, or a support move that raises
@@ -198,9 +206,16 @@ public class PlayBattleScreen extends Screen {
     private java.awt.image.BufferedImage tornBuf;   // the backdrop, drawn here first so it can be cut into strips
     private boolean alone() { return glitch != null && enemyDown && glitchAlive(); }
 
-    // GLITCH TEST MODE (the T key in PlayLevelScreen): no damage to the knight, every move unlocked. Remove before release.
+    // GLITCH TEST MODE (the T and G keys in PlayLevelScreen): no damage to the knight, every move unlocked. Remove before release.
     private boolean testMode;
-    public PlayBattleScreen setTestMode(boolean on) { this.testMode = on; return this; }
+    // GEAR WEAR: lowers the durability of the knight's gear (the weapon he attacks with, armor that is hit, shield that blocks). One per
+    // battle, made in initialize(). Off in test mode (the knight cannot be hurt), and setTestMode can run before or after initialize()
+    private GearWear gearWear;
+    public PlayBattleScreen setTestMode(boolean on) {
+        this.testMode = on;
+        if (gearWear != null) gearWear.setEnabled(!on);
+        return this;
+    }
     boolean isTestMode() { return testMode; }
     // a slot is usable: learned by level, or test mode
     boolean slotUnlocked(int slot) { return testMode || Balance.moveUnlocked(slot, player.getLevel()); }
@@ -263,6 +278,8 @@ public class PlayBattleScreen extends Screen {
         playerGuard = playerCounter = enemyStunned = false;
         hint = "";
         ppUsed.clear();          // BALANCE: every move starts the battle with full PP
+        gearWear = new GearWear(inventory, new Random());   // GEAR WEAR: its own Random, so the battle's rng sequence is unchanged
+        gearWear.setEnabled(!testMode);
         enemyPpUsed.clear();
         recharging = false;
         lastPlayerAbility = null;   // BALANCE
@@ -376,16 +393,34 @@ public class PlayBattleScreen extends Screen {
     public void update() {
         tick++;
         BattleInput.update();
-        // FINAL BOSS: TEST MODE ONLY: K drops Dabbah to 1 HP, so the next hit sends it to its next form (or defeats the last one)
-        if (finalBoss != null && testMode && BattleInput.tap(Key.K) && enemy.getCurrentHP() > 1)
+        // CINEMATIC: TEST MODE ONLY (the G key): Dabbah's HP is held at 1, so every hit ends a form and its cinematic plays
+        // (replaces the K key, which dropped it to 1 HP once)
+        if (finalBoss != null && testMode && enemy.getCurrentHP() > 1) {
             enemy.applyDamage(enemy.getCurrentHP() - 1, null);
+            shownEnemyHP = enemy.getCurrentHP();
+        }
         // FINAL BOSS: the opening (Dabbah rising out of the earth) can be skipped with ENTER
         if (finalBoss != null && introTimer > 20 && introTimer < introFrames() - 10 && BattleInput.confirm()) introTimer = introFrames() - 10;
         if (introTimer < introFrames()) introTimer++;   // FINAL BOSS: introFrames() (was INTRO_FRAMES)
         backgroundScreen.update();
         playerSprite.update();
         enemySprite.update();
-        if (finalBoss != null) finalBoss.update(introTimer, introFrames(), phase == Phase.END_FADE);   // FINAL BOSS
+        if (finalBoss != null) {   // FINAL BOSS
+            finalBoss.setKnightHp(player.getCurrentHP() / Math.max(1f, player.getMaxHP()));   // CINEMATIC: the danger heartbeat
+            finalBoss.update(introTimer, introFrames(), phase == Phase.END_FADE);
+            // CINEMATIC: the knight lost the beam struggle and was torn apart: straight to the game over (even in test mode)
+            if (finalBoss.consumeKnightSlain() && pendingResult == null) {
+                script.clear();
+                current = null;
+                player.applyDamage(player.getCurrentHP());
+                playerSprite.setPose(BattleSprites.BattleSprite.Pose.FAINT);
+                finish(Battle.BattleResult.DEFEAT);
+            }
+            // CODEX: the Codex of Beasts shows each of Dabbah's forms once the knight has faced it (a form counts once its
+            // cinematic is over and it rises, so a knight killed in the beam struggle hasn't seen the next one)
+            if (pendingResult == null && !finalBoss.cinematicPlaying())
+                Screens.CodexOfBeastsScreen.markDabbahForm(((Dabbah) enemy).getPhase());
+        }
         turnHistoryScreen.updateScreen(historyAvailable());
         glideBars();
         if (flashback > 0) flashback--;   // GLITCH
@@ -447,6 +482,8 @@ public class PlayBattleScreen extends Screen {
     }
 
     private void runScript() {
+        // CINEMATIC: while a cinematic plays the text is frozen: no next line, no time-out, ENTER (mashing it) skips nothing
+        if (finalBoss != null && finalBoss.cinematicPlaying()) return;
         // FINAL BOSS: the moment one of Dabbah's attacks lands, its damage text comes up right away...
         if (finalBoss != null && current != null && finalBoss.consumeImpact()) current = null;
         while (current == null) {
@@ -755,6 +792,9 @@ public class PlayBattleScreen extends Screen {
                 stance ? TurnHistoryScreen.N_TRGT : foe.getCurrentHP());
         List<Step> steps = new ArrayList<>();
         steps.add(new Step(playerName + " used " + a.getName() + "!", null));
+        if(a.getCategory() == MoveCategory.MELEE){ //if player picks MELEE
+            SoundManager.playSoundEffect(Sound.SWORD); // SWORD sound plays
+        }
 
         // moves that don't hit: GUARD and COUNTER just set a stance
         if (isBrace(a)) {   // BALANCE: BRACE now cuts damage by 30% for 2 enemy turns (it used to block the next hit, like BULWARK)
@@ -774,6 +814,7 @@ public class PlayBattleScreen extends Screen {
             return;
         }
 
+        gearWear.wearWeapon(a.getCategory().getSlot());   // GEAR WEAR: one point for using the move, hit or miss (bare hands wear nothing)
         int hits = a.getEffect() == Effect.MULTI_HIT ? 3 : 1;
         float atk = BattleMath.effectiveAtk(player, inventory, weapon) * grief();   // GLITCH: GRIEVANCE halves it
         double critChance = BattleMath.critChance(weapon);
@@ -805,7 +846,10 @@ public class PlayBattleScreen extends Screen {
             int dmg = Math.max(1, (int) Math.round(raw));
             final boolean c = crit;
             steps.add(new Step(c ? "A critical hit! " + dmg + " damage!" : (hits > 1 ? "HIT! " + dmg + " damage!" : "It hit for " + dmg + " damage!"),
-                    () -> dealTo(foe, dmg, log)));
+                    () -> {
+                        dealTo(foe, dmg, log);
+                        if (c && finalBoss != null) finalBoss.critImpact();   // CINEMATIC: a critical hit on Dabbah: an impact frame
+                    }));
             if (PetState.has(PetSpecies.SUPER_BUU)) {   // PASSIVE: ABSORB
                 int sip = Math.max(1, Math.round(dmg * PetState.ABSORB_SHARE));
                 steps.add(new Step(playerName + " ABSORBS " + sip + " HP!", () -> player.setCurrentHP(Math.min(player.getMaxHP(), player.getCurrentHP() + sip))));
@@ -1094,6 +1138,7 @@ public class PlayBattleScreen extends Screen {
     // the stat changes a move causes. The enemy's own changes always happen; changes to the knight only if the attack landed
     // (and, for attacks, by the move's chance and only while the knight is still standing).
     private void enemyEffects(List<Step> steps, EnemyMoves.Move move, boolean landed) {
+        Objects.requireNonNull(move, "move not set");
         boolean toPlayer = false;
         for (EnemyMoves.Fx fx : move.effects()) if (fx.onPlayer) toPlayer = true;
         boolean playerFx = toPlayer && landed && (!move.damages || rng.nextFloat() < move.effectChance());
@@ -1170,6 +1215,7 @@ public class PlayBattleScreen extends Screen {
         if (playerGuard) {
             steps.add(new Step(playerName + " blocked the attack!", () -> {
                 playerGuard = false;
+                gearWear.wearShield();   // GEAR WEAR: the shield took the whole blow
                 playerSprite.setPose(BattleSprites.BattleSprite.Pose.GUARD);
             }));
             enemyEffects(steps, move, false);
@@ -1211,6 +1257,9 @@ public class PlayBattleScreen extends Screen {
             float dmgF = Balance.damage(enemyLevel, move.multiplier(), enemy.getBaseATK(), BattleMath.effectiveDef(player, inventory) * grief()) * Balance.roll(rng);   // GLITCH: GRIEVANCE halves DEF
             dmgF *= (float) (1 - BattleMath.damageReduction(inventory));
             if (braced) dmgF *= (float) (1 - Balance.BRACE_REDUCTION);   // BALANCE: BRACE
+            // BALANCE: Dabbah lands critical hits (15% / 20% / 25% by form, x1.5); CINEMATIC: each one gets an impact frame
+            final boolean bossCrit = finalBoss != null && rng.nextFloat() < ((Dabbah) enemy).critChance();
+            if (bossCrit) dmgF *= Dabbah.CRIT_MULTIPLIER;
             boolean blocked = rng.nextDouble() < BattleMath.blockChance(inventory);
             if (blocked) dmgF *= (float) (1 - BattleMath.blockAmount(inventory));
             if (PetState.has(PetSpecies.HORNED_FIEND)) dmgF *= 1f + PetState.PACT_TAKE;   // PASSIVE: PACT's price
@@ -1220,15 +1269,18 @@ public class PlayBattleScreen extends Screen {
             final int hit = Math.max(1, Math.round(dmgF));
             if (coiled) steps.add(new Step("MARSH SERPENT COILS AROUND " + playerName + "!", null));
             dmg = hit;
-            steps.add(new Step(enemyName + " hit for " + hit + " damage!", () -> {
+            final boolean firstHit = h == 0;   // GEAR WEAR: the armor wears once per enemy attack that lands, not once per hit of a combo
+            steps.add(new Step((bossCrit ? "A critical hit! " : "") + enemyName + " hit for " + hit + " damage!", () -> {
                 if (player.getCurrentHP() <= 0) return;
+                if (bossCrit) finalBoss.critImpact();   // CINEMATIC
+                if (firstHit) gearWear.wearArmor();     // GEAR WEAR
                 dealt[0] += hit;
                 if (!testMode) hurtKnight(hit);   // GLITCH TEST MODE: the knight can't be hurt   // PASSIVE: QUIET
                 afterKnightHit(hit);   // PASSIVE: PROTECTIVE RAGE, ELECTRIC AURA
                 log.hit(hit, player.getCurrentHP());
                 playerSprite.setPose(BattleSprites.BattleSprite.Pose.HURT);
             }));
-            if (blocked) steps.add(new Step("The shield took some of the blow!", null));
+            if (blocked) steps.add(new Step("The shield took some of the blow!", () -> gearWear.wearShield()));   // GEAR WEAR: one point per block
         }
         // passives that react to the damage dealt (Hollow Chorus Zealot drains health)
         if (brain != null) {
@@ -1402,6 +1454,7 @@ public class PlayBattleScreen extends Screen {
             xpSum += Balance.expGain(glitch.getXpReward(), glitchLevel, player.getLevel());
             goldSum += glitch.getGoldReward();
         }
+        goldSum += EnchantEffects.goldBonus(inventory, goldSum);   // ENCHANT: Looting on the equipped sword adds a share of the gold
         final int xp = xpSum, gold = goldSum;   // GLITCH: final copies, the lambdas below can only use final values
         // GLITCH: each enemy's "down" line is said once, whichever fell first
         if (finalBoss != null) say("DABBAH COLLAPSES AND SINKS BACK INTO THE EARTH...", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));   // FINAL BOSS
@@ -1540,6 +1593,7 @@ public class PlayBattleScreen extends Screen {
         }
         g.setTransform(saved);
         drawTakeover(gh, w, h);       // GLITCH: the takeover cutscene
+        if (finalBoss != null) finalBoss.drawOverlay(gh, tick);   // CINEMATIC: the cinematic, its bars, the cut-in, over the HUD
 
         // the opening flash, then the fade to black when the battle is over
         if (introTimer < INTRO_FRAMES && (introTimer / 5) % 2 == 0) {
@@ -1736,6 +1790,22 @@ public class PlayBattleScreen extends Screen {
         BattleUI.hpTag(gh, x + 22, y + 34);
         BattleUI.bar(gh, x + 58, y + 34, w - 112, 16, frac, BattleUI.hpColor(frac));
         BattleUI.textRight(gh, Math.round(shownEnemyHP) + "/" + Math.round(enemy.getMaxHP()), x + w - 44, y + 58, 1, inkSoft());
+        if (finalBoss != null) drawFormPips(gh, x + 22, y + 58);   // CINEMATIC
+    }
+
+    // CINEMATIC: three small dragon eyes under Dabbah's HP bar: the forms it has left (the current one glows and pulses)
+    private void drawFormPips(GraphicsHandler gh, int x, int y) {
+        Graphics2D g = gh.getGraphics();
+        int form = ((Dabbah) enemy).getPhase();
+        for (int i = 0; i < 3; i++) {
+            int cx = x + 8 + i * 22, cy = y + 6;
+            boolean gone = i < form - 1, now = i == form - 1;
+            int a = now ? 160 + (int) (95 * Math.abs(Math.sin(tick * 0.06))) : 255;
+            g.setColor(gone ? new Color(70, 64, 60) : (now ? new Color(230, 30, 30, a) : new Color(120, 20, 20)));
+            g.fillPolygon(new int[]{cx - 9, cx, cx + 9, cx}, new int[]{cy, cy - 5, cy, cy + 5}, 4);
+            g.setColor(gone ? new Color(40, 36, 34) : Color.BLACK);
+            g.fillRect(cx - 1, cy - 4, 2, 8);   // the slit
+        }
     }
 
     private void drawPlayerPlate(GraphicsHandler gh) {
