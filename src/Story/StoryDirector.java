@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-// STORY: World 1's story, and World 4's (see WORLD 4 near the end). Every conversation, every choice and what it changes, every quest step, the tablet pieces, and
+// STORY: the whole story: World 1 first, then WORLD 2 and WORLD 3 (search for those), then WORLD 4 at the end. Every conversation, every choice and what it changes, every quest step, the tablet pieces, and
 // the little notices at the top of the screen ("NEW QUEST", "+1 KEPT GROVE", "TABLET PIECE 3/6").
 //
 // PlayLevelScreen owns one and calls it:
@@ -38,6 +38,14 @@ public final class StoryDirector {
 
     // the standing stone west of Brackenford (the World 2 portal) only wakes once Old Maud has spoken. false = always open
     public static boolean LOCK_WORLD2_PORTAL = true;
+    // the ember grate in The Fracture (World 2 -> 3) wakes once the Baron has fallen. false = always open
+    public static boolean LOCK_WORLD3_PORTAL = true;
+    // the ash-gate in the Hatching Hollow (World 3 -> 4) wakes once the Watcher has fallen. false = always open
+    public static boolean LOCK_WORLD4_PORTAL = true;
+
+    // the named places of World 4 (Locations.NamedLocations): walking into any of them unlocks World 4 on the world map
+    private static final String[] W4_PLACES = { "Ashen Brackenford", "Concord Siege Camp", "The Last Grove", "Chorus Cloister",
+            "The Altar", "Burnt Barrows", "Salted Fields", "Cinder Wood", "The Hollow's Gate" };
 
     private final StoryHost host;
     private final DialogueBox box = new DialogueBox();
@@ -176,9 +184,21 @@ public final class StoryDirector {
         int xp = (int) Math.max(5, Balance.xpToNextLevel(p.getLevel()) * (q.main ? 0.6 : 0.35));
         p.addXP(xp);
         toast("+" + xp + " EXP", C_DONE);
+        gearXp(xp);   // GEAR XP: equipped gear gets the quest's XP too, like the knight
         // a main quest is done: where the story goes next (also shown in the journal)
         String next = Quest.nextAfter(id);
         if (next != null) toastLong("NEXT: " + next, C_NEXT);
+    }
+
+    // GEAR XP: every equipped item gains the same XP as the knight (they share his curve, see ItemStats)
+    private void gearXp(int xp) {
+        inventory.Inventory inv = host.getInventory();
+        if (inv == null || xp <= 0) return;
+        for (inventory.Inventory.EquipSlot slot : inventory.Inventory.EquipSlot.values()) {
+            Item it = inv.getEquippedItem(slot);
+            if (it != null && !it.getItemStats().isMaxLvl() && it.getItemStats().addXp(xp) > 0)
+                toast(BattleUI.prettyName(it.getItemName()).toUpperCase() + " GREW TO LV " + it.getItemStats().getLvl(), C_DONE);
+        }
     }
 
     private void gold(int n) {
@@ -236,6 +256,8 @@ public final class StoryDirector {
     // ================================================================= events from the game
 
     public void onPlaceEntered(String place) {
+        for (String w4 : W4_PLACES) if (w4.equals(place)) unlockWorld4();   // STORY: World 4 is reached
+        w23OnPlaceEntered(place);   // STORY: Worlds 2 and 3
         switch (place) {
             case "Barren Fields": if (StoryState.at("w1_salt", 0)) stage("w1_salt", 1); break;
             case "Dry River": if (StoryState.at("w1_water", 0)) stage("w1_water", 1); break;
@@ -248,6 +270,7 @@ public final class StoryDirector {
     // a battle was won on a map (World 4 counts its kills by map; PlayLevelScreen passes currentMapName)
     public void onVictory(String enemy, String place, String map) {
         onVictory(enemy, place);
+        w23OnVictory(enemy, place);   // STORY: Worlds 2 and 3 (counted by place)
         w4OnVictory(map);
     }
 
@@ -283,6 +306,7 @@ public final class StoryDirector {
     public void onStoryBattleEnd(String tag, boolean won) {
         if (tag == null) return;
         if (tag.startsWith("w4_")) { w4OnBattleEnd(tag, won); return; }   // STORY: World 4
+        if (tag.startsWith("w2_") || tag.startsWith("w3_")) { w23OnBattleEnd(tag, won); return; }   // STORY: Worlds 2 and 3
         if (tag.equals("w1_seed_cellar")) {
             if (!won) return;
             StoryState.setStage("w1_seed", 2);
@@ -293,13 +317,40 @@ public final class StoryDirector {
         if (tag.equals("w1_warden") && won) wardenFalls();
     }
 
-    // the knight stepped through the standing stone (World 2 portal)
-    static boolean portalOpen() {
-        return !LOCK_WORLD2_PORTAL || StoryState.stage("w1_kept") >= 1;
+    // may the story portal in this world open? (KeptPortalScript) 1 = the standing stone, 2 = the ember grate, 3 = the ash-gate.
+    // The PLAY TEST run opens its own portals, so the story never holds it back.
+    static boolean portalOpen(int world) {
+        if (Game.PlayTest.ON) return true;
+        switch (world) {
+            case 2: return !LOCK_WORLD3_PORTAL || StoryState.done("w2_baron");
+            case 3: return !LOCK_WORLD4_PORTAL || StoryState.done("w3_watcher");
+            default: return !LOCK_WORLD2_PORTAL || StoryState.stage("w1_kept") >= 1;
+        }
     }
 
-    static void onPortalUsed() {
-        if (current != null && StoryState.at("w1_kept", 1)) current.complete("w1_kept");
+    static boolean portalOpen() { return portalOpen(1); }
+
+    // the knight stepped through a story portal (it finishes that world's last quest)
+    static void onPortalUsed(int world) {
+        if (current == null) return;
+        if (world == 1 && StoryState.at("w1_kept", 1)) current.complete("w1_kept");
+        if (world == 2 && StoryState.active("w2_fracture")) current.complete("w2_fracture");
+        if (world == 3) {
+            if (StoryState.active("w3_hollow")) current.complete("w3_hollow");
+            current.unlockWorld4();
+        }
+    }
+
+    static void onPortalUsed() { onPortalUsed(1); }
+
+    // WORLD 4 is open (the knight has reached it): the world map shows its tab and the Hollow as OPEN, and its places can be
+    // travelled to. Saved with the story.
+    public static boolean world4Unlocked() { return StoryState.flag("w4_unlocked"); }
+
+    private void unlockWorld4() {
+        if (StoryState.flag("w4_unlocked")) return;
+        StoryState.set("w4_unlocked");
+        toastLong("WORLD 4 UNLOCKED: DABBAH'S HOLLOW IS OPEN. FAST TRAVEL THERE FROM THE WORLD MAP (M).", C_NEXT);
     }
 
     // ================================================================= quest markers over heads
@@ -308,6 +359,7 @@ public final class StoryDirector {
     // id, e.g. "!w1_ration". StoryNPC colours it RED for a main quest and BLUE for a side quest. null = no marker.
     static String markerFor(String id) {
         if (id.startsWith("w4_")) return w4Marker(id);   // STORY: World 4
+        if (id.startsWith("w2_") || id.startsWith("w3_")) return w23Marker(id);   // STORY: Worlds 2 and 3
         switch (id) {
             case "wren": return !StoryState.started("w1_ration") ? "!w1_ration" : StoryState.at("w1_ration", 1) ? "?w1_ration" : null;
             case "hester": return StoryState.at("w1_ration", 0) ? "?w1_ration" : StoryState.at("w1_seed", 2) ? "?w1_seed" : null;
@@ -334,6 +386,7 @@ public final class StoryDirector {
     public void openStoryDialogue(String id) {
         Dialogue d;
         if (id.startsWith("w4_")) { show(w4Open(id)); return; }   // STORY: World 4
+        if (id.startsWith("w2_") || id.startsWith("w3_")) { show(w23Open(id)); return; }   // STORY: Worlds 2 and 3
         switch (id) {
             case "wren": d = wren(); break;
             case "hester": d = hester(); break;
@@ -750,6 +803,594 @@ public final class StoryDirector {
                     .run(() -> piece(1, 4));
         }
         return d.narrate("THE BOX IS EMPTY. THE CARVED EYE IS STILL OPEN.");
+    }
+
+    // ================================================================= WORLD 2: THE LONG EROSION
+    // World 2 is the past: Elderemere, green and growing, while the forest and the marsh are cut away. The characters stand on
+    // the map in World2Map.loadNPCs (ids 201+, story ids starting "w2_").
+    //   STRANGER IN ELDEREMERE (main)  Reeve Aldous sends you to Foreman Garth at the Woodcutters' Clearing     -> piece 0
+    //   THE KEPT CIRCLE (main)         drive the Baron's men out of the Old Wood (3 wins), then the druid Rowan  -> piece 1
+    //   WHAT THE SCRIBES WROTE (main)  Brother Osric: COPY THE DOCTRINE (+2 CONCORD) or SAVE THE OLD PAGE (+2 KEPT) -> piece 2
+    //   THE DROWNED WARDENS (main)     Bryn, then the sluice: OPEN IT (+2 KEPT) or LEAVE IT SHUT (+1 CONCORD)  -> piece 3
+    //   THE CLEARED WOOD (main)        the Baron of the Cleared Wood (boss fight)                              -> KEYSTONE
+    //   THE FRACTURE (main)            step through the ember grate (KeptPortalScript(2)) to World 3
+    //   THE BARON'S TAX (side)         Widow Elspeth: 3 wins at the Baron's Hold, bring the tax back          -> piece 4
+    //   BOARS IN THE BARLEY (side)     Farmer Hob: defeat 4 Blighted Boars
+    // TABLET "THE BREAKING" (World 2).
+    //
+    // ================================================================= WORLD 3: THE AGE OF WATCHING
+    // World 3 is Fen's story. You arrive in the middle of the Harvest Fair. World3Map.loadNPCs (ids 301+, story ids "w3_").
+    //   THE HARVEST FAIR (main)        Edda's missing bread leads to Fen and the little beast: KEEP HIS SECRET or TELL -> piece 0
+    //   THE WEDDING GREEN (main)       the witch-hunters want a name: PROTECT FEN (a fight) or GIVE A FALSE NAME  -> piece 1
+    //   THE WAR ROAD (main)            Captain Mattias, 3 wins, the ledger: TEAR OUT THE PAGE or LEAVE IT         -> piece 2
+    //   THE PLAGUE VILLAGE (main)      3 wins, Healer Agnes: the sickness came down the river from World 2's marsh -> piece 3
+    //   THE NAILED GATE (main)         too late: Fen's village
+    //   THE WATCHER IN THE ASH (main)  the Watcher (boss fight)                                                  -> KEYSTONE
+    //   THE LAST GATE (main)           step through the ash-gate (KeptPortalScript(3)) to World 4, which unlocks it
+    //   THE BRIDE'S RIBBON (side)      3 wins at the Wedding Green                                                -> piece 4
+    //   THE CHAMPION OF THE FAIR (side) the crier: 4 wins at the Harvest Fair
+    // TABLET "THE VERDICT" (World 3).
+
+    private static final Color C_COUNT = new Color(220, 214, 196);
+
+    // ================================================================= quest markers
+
+    private static String w23Marker(String id) {
+        switch (id) {
+            // ---- World 2
+            case "w2_reeve": return !StoryState.started("w2_reeve") ? "!w2_reeve" : null;
+            case "w2_garth": return StoryState.at("w2_reeve", 0) ? "?w2_reeve" : null;
+            case "w2_rowan": return StoryState.active("w2_druid") ? "?w2_druid" : null;
+            case "w2_osric": return StoryState.at("w2_minster", 0) ? "?w2_minster" : null;
+            case "w2_bryn": return StoryState.at("w2_marsh", 0) || StoryState.at("w2_marsh", 1) ? "?w2_marsh" : null;
+            case "w2_sluice": return StoryState.at("w2_marsh", 2) ? "?w2_marsh" : null;
+            case "w2_baron": return StoryState.active("w2_baron") ? "?w2_baron" : null;
+            case "w2_elspeth": return !StoryState.started("s2_tax") ? "!s2_tax" : StoryState.at("s2_tax", 1) ? "?s2_tax" : null;
+            case "w2_hob": return !StoryState.started("s2_boars") ? "!s2_boars" : StoryState.at("s2_boars", 1) ? "?s2_boars" : null;
+            // ---- World 3
+            case "w3_edda": return !StoryState.started("w3_fair") ? "!w3_fair" : null;
+            case "w3_fen": return StoryState.active("w3_fair") ? "?w3_fair" : null;
+            case "w3_bride":
+                if (StoryState.active("w3_wedding")) return "?w3_wedding";
+                if (StoryState.done("w3_wedding") && !StoryState.started("s3_ribbon")) return "!s3_ribbon";
+                return StoryState.at("s3_ribbon", 1) ? "?s3_ribbon" : null;
+            case "w3_mattias": return StoryState.active("w3_warroad") && !StoryState.at("w3_warroad", 2) ? "?w3_warroad" : null;
+            case "w3_agnes": return StoryState.active("w3_plague") ? "?w3_plague" : null;
+            case "w3_gate": return StoryState.at("w3_fen", 0) ? "?w3_fen" : null;
+            case "w3_watcher": return StoryState.active("w3_watcher") ? "?w3_watcher" : null;
+            case "w3_crier": return !StoryState.started("s3_fair") ? "!s3_fair" : StoryState.at("s3_fair", 1) ? "?s3_fair" : null;
+            default: return null;
+        }
+    }
+
+    // ================================================================= events
+
+    private void w23OnPlaceEntered(String place) {
+        switch (place) {
+            case "Old Wood & Kept Circle": if (StoryState.at("w2_druid", 0)) stage("w2_druid", 1); break;
+            case "Marsh & Drainage": if (StoryState.at("w2_marsh", 0)) stage("w2_marsh", 1); break;
+            case "Baron's Hold": if (StoryState.at("w2_baron", 0)) stage("w2_baron", 1); break;
+            case "Fen's Pasture": if (StoryState.at("w3_fair", 0)) stage("w3_fair", 1); break;
+            case "Wedding Green": if (StoryState.at("w3_wedding", 0)) stage("w3_wedding", 1); break;
+            case "War Road": if (StoryState.at("w3_warroad", 0)) stage("w3_warroad", 1); break;
+            case "Plague Village": if (StoryState.at("w3_plague", 0)) stage("w3_plague", 1); break;
+            case "Hatching Hollow": if (StoryState.at("w3_watcher", 0)) stage("w3_watcher", 1); break;
+            default: break;
+        }
+    }
+
+    // a won fight, counted by the place it was fought in (BALANCE: the counts below)
+    private void w23OnVictory(String enemy, String place) {
+        String e = enemy == null ? "" : enemy.toUpperCase();
+        if (StoryState.at("w2_druid", 1) && "Old Wood & Kept Circle".equals(place))
+            count("w2_druid_kills", 3, "THE BARON'S MEN DRIVEN OUT", () -> stage("w2_druid", 2));   // BALANCE: 3 wins
+        if (StoryState.at("s2_tax", 0) && "Baron's Hold".equals(place))
+            count("s2_tax_kills", 3, "THE HOLD'S GUARDS", () -> {   // BALANCE: 3 wins
+                stage("s2_tax", 1);
+                toast("YOU FIND ELSPETH'S MONEY IN THE STRONGBOX", C_QUEST);
+            });
+        if (StoryState.at("s2_boars", 0) && e.contains("BOAR"))
+            count("s2_boar_kills", 4, "BLIGHTED BOARS", () -> stage("s2_boars", 1));   // BALANCE: 4 boars
+        if (StoryState.at("w3_warroad", 2) && "War Road".equals(place))
+            count("w3_road_kills", 3, "THE WAR ROAD", () -> stage("w3_warroad", 3));   // BALANCE: 3 wins
+        if (StoryState.at("w3_plague", 1) && "Plague Village".equals(place))
+            count("w3_plague_kills", 3, "THE SICK ROAD", () -> stage("w3_plague", 2));   // BALANCE: 3 wins
+        if (StoryState.at("s3_ribbon", 0) && "Wedding Green".equals(place))
+            count("s3_ribbon_kills", 3, "THE RIBBON'S THIEF", () -> {   // BALANCE: 3 wins
+                stage("s3_ribbon", 1);
+                toast("YOU FIND THE BRIDE'S RIBBON, MUDDY BUT WHOLE", C_QUEST);
+            });
+        if (StoryState.at("s3_fair", 0) && "Harvest Fair".equals(place))
+            count("s3_fair_kills", 4, "THE FAIR'S ROADS", () -> stage("s3_fair", 1));   // BALANCE: 4 wins
+    }
+
+    // adds one to a kill counter: a toast with the count, or the reward once it reaches the goal
+    private void count(String counter, int goal, String label, Runnable reached) {
+        int n = StoryState.add(counter, 1);
+        if (n >= goal) reached.run();
+        else toast(label + " " + n + "/" + goal, C_COUNT);
+    }
+
+    // a fight this story started has ended
+    private void w23OnBattleEnd(String tag, boolean won) {
+        switch (tag) {
+            case "w2_baron":
+                if (won) baronFalls();
+                else toast("THE BARON IS STILL IN HIS HOLD. RETURN WHEN YOU ARE READY.", C_NEXT);
+                break;
+            case "w3_wedding_fight":
+                if (won) show(weddingEnd(narration().narrate("THE WITCH-HUNTER GOES DOWN IN THE WEDDING FLOWERS. THE OTHERS BACK AWAY, MUTTERING.")
+                        .narrate("THEY WILL REMEMBER YOUR FACE. AND THE BOY YOU STOOD FOR.")));
+                else toast("THE WITCH-HUNTERS STILL HOLD THE WEDDING GREEN.", C_NEXT);
+                break;
+            case "w3_watcher":
+                if (won) watcherFalls();
+                else toast("THE WATCHER IS STILL WATCHING. RETURN TO THE HATCHING HOLLOW WHEN YOU ARE READY.", C_NEXT);
+                break;
+            default: break;
+        }
+    }
+
+    // ================================================================= conversations
+
+    private Dialogue w23Open(String id) {
+        switch (id) {
+            case "w2_reeve": return reeve();
+            case "w2_garth": return garth();
+            case "w2_rowan": return rowan();
+            case "w2_osric": return osric();
+            case "w2_bryn": return bryn();
+            case "w2_sluice": return sluice();
+            case "w2_baron": return baron();
+            case "w2_elspeth": return elspeth();
+            case "w2_hob": return hob();
+            case "w3_edda": return edda();
+            case "w3_fen": return fen();
+            case "w3_bride": return bride();
+            case "w3_mattias": return mattias();
+            case "w3_agnes": return agnes();
+            case "w3_gate": return nailedGate();
+            case "w3_watcher": return watcher();
+            case "w3_crier": return crier();
+            default: return narration().narrate("...");
+        }
+    }
+
+    // ---- Reeve Aldous in the Elderemere plaza (STRANGER IN ELDEREMERE)
+    private Dialogue reeve() {
+        Dialogue d = talk("REEVE ALDOUS", Look.REEVE);
+        if (!StoryState.started("w2_reeve")) {
+            return d.say("You came out of the old stone? Nobody comes out of the old stone. Things go IN, sometimes. Sheep. Children, once.")
+                    .say("Well. Welcome to Elderemere. Every spring the fields go wider and the forest goes back a little further.")
+                    .say("The Baron wants the Old Wood cut for the king's ships. The druids curse every axe that goes in.")
+                    .say("His foreman, Garth, works the Woodcutters' Clearing, west of here. Tell him the reeve wants no blood in my village.")
+                    .choose("I'LL GO", () -> start("w2_reeve"), b -> b.say("West, past the last field. Follow the sound of axes."))
+                    .choose("NOT NOW", null, b -> b.say("The axes won't wait for you, stranger."));
+        }
+        if (StoryState.active("w2_reeve")) return d.say("Garth is at the clearing, west of the plaza. Follow the sound of axes.");
+        if (StoryState.done("w2_baron"))
+            return d.say("The Baron is dead? Then who decides how much is enough?").say("...I suppose we do. That's what frightens me.");
+        if (StoryState.flag("w2_sluice_open")) return d.say("Half the south fields are under water. The farmers want your head. The fishermen want to buy you a drink.");
+        return d.say("More fields, more mouths, more fields. It's called progress, they tell me.");
+    }
+
+    // ---- Foreman Garth at the Woodcutters' Clearing (STRANGER IN ELDEREMERE -> THE KEPT CIRCLE)
+    private Dialogue garth() {
+        Dialogue d = talk("FOREMAN GARTH", Look.GARTH);
+        if (StoryState.at("w2_reeve", 0)) {
+            return d.say("The reeve sent you? Course he did. 'No blood in my village.' Tell that to the Baron.")
+                    .say("Quota's a hundred oaks by harvest. Then a hundred more. There's always a hundred more.")
+                    .say("Funny thing, though. Felled the great oak yesterday, the one at the heart of the clearing. My axe went in and hit STONE.")
+                    .narrateThen("GARTH HANDS YOU A PIECE OF CARVED STONE. THE OAK HAD GROWN AROUND IT, RING BY RING, FOR CENTURIES.", () -> piece(2, 0))
+                    .say("The druids say that tree was older than the village. Said we'd broken a promise by cutting it.")
+                    .say("Baron's sent men into the Old Wood to clear the druids out. Far west. If you want to see what's what, go and look.")
+                    .run(() -> { complete("w2_reeve"); gold(50); start("w2_druid"); });
+        }
+        if (StoryState.done("w2_baron")) return d.say("No Baron, no quota. The lads don't know what to do with their hands.").say("...Some of them are planting.");
+        return d.say("A hundred oaks. Then a hundred more.");
+    }
+
+    // ---- the druid Rowan at the standing stones (THE KEPT CIRCLE)
+    private Dialogue rowan() {
+        Dialogue d = talk("ROWAN", Look.ROWAN);
+        if (StoryState.at("w2_druid", 0) || StoryState.at("w2_druid", 1))
+            return d.say("The Baron's axes are in my wood. Drive his men out, and then we will talk.");
+        if (StoryState.at("w2_druid", 2)) {
+            return d.say("You fought for trees. Few would.")
+                    .say("Before the walls there was a compact. The beasts keep the water and the soil. The people take only what they need. That is all of it.")
+                    .say("Every tree cut past need is a word struck out of it. And something is keeping count.")
+                    .say("My circle will keep the promise, even if no one else does. We have started calling ourselves the Kept.")
+                    .choose("SWEAR TO KEEP IT", () -> { standing(StoryState.KEPT, 2); StoryState.set("w2_swore"); choice("SWORE TO KEEP THE COMPACT WITH ROWAN"); },
+                            b -> b.say("Then you are one of us, whatever you are and wherever you came from."))
+                    .choose("IT'S ONLY TREES", () -> { standing(StoryState.KEPT, -1); StoryState.set("w2_scoffed"); choice("TOLD ROWAN IT WAS ONLY TREES"); },
+                            b -> b.say("Only trees. Only water. Only beasts.").say("That is how a promise dies, knight. One 'only' at a time."))
+                    .narrateThen("ROWAN PRESSES A CARVED STONE INTO YOUR HAND. IT LAY AT THE FOOT OF THE TALLEST STANDING STONE.", () -> {
+                        piece(2, 1);
+                        complete("w2_druid");
+                        gold(70);
+                    })
+                    .say("The scribes at the Minster, east of Elderemere, are writing a new law over the old one.")
+                    .say("Find Brother Osric. Read what they are scraping away.")
+                    .run(() -> start("w2_minster"));
+        }
+        if (StoryState.flag("w2_scoffed")) return d.say("Only trees. Remember you said it.");
+        return d.say("Remember the compact, knight. Someone has to.");
+    }
+
+    // ---- Brother Osric in the scriptorium (WHAT THE SCRIBES WROTE)
+    private Dialogue osric() {
+        Dialogue d = talk("BROTHER OSRIC", Look.OSRIC);
+        if (StoryState.at("w2_minster", 0)) {
+            return d.say("A knight in the scriptorium. Mind the ink.")
+                    .say("The Abbot has us copy the new doctrine: the earth is given to man, to subdue it. Field and forest and beast.")
+                    .say("We write it over the old pages. Vellum is dear.")
+                    .say("This one is older than the Minster. A compact: beasts and men, water and soil. I am told to scrape it clean.")
+                    .choose("COPY THE DOCTRINE", () -> {
+                                standing(StoryState.CONCORD, 2);
+                                standing(StoryState.KEPT, -1);
+                                StoryState.set("w2_doctrine");
+                                choice("HELPED THE SCRIBES WRITE THE NEW DOCTRINE OVER THE COMPACT");
+                            },
+                            b -> b.say("Then it shall be law, and law lasts. In time this body will call itself the Concord, I think."))
+                    .choose("SAVE THE OLD PAGE", () -> {
+                                standing(StoryState.KEPT, 2);
+                                standing(StoryState.CONCORD, -1);
+                                StoryState.set("w2_page");
+                                choice("SAVED THE PAGE OF THE COMPACT FROM THE SCRIBES");
+                            },
+                            b -> b.say("...I did not see you take it. And I will not see what is folded inside it either."))
+                    .narrateThen("BETWEEN THE LEAVES: A SLIVER OF CARVED STONE, PRESSED FLAT LIKE A FLOWER.", () -> {
+                        piece(2, 2);
+                        complete("w2_minster");
+                        gold(70);
+                    })
+                    .say("They are draining the marsh south-east of the village for more fields. The river-wardens live there.")
+                    .say("Lived there. Go and see, before it's gone.")
+                    .run(() -> start("w2_marsh"));
+        }
+        if (StoryState.flag("w2_page")) return d.say("The Abbot asked where the old page went. I told him the mice ate it. God forgive me.");
+        if (StoryState.flag("w2_doctrine")) return d.say("Dominion over field and beast. It reads so cleanly in a good hand.");
+        return d.say("Quiet, please. The ink is still wet.");
+    }
+
+    // ---- Bryn, the last river-warden (THE DROWNED WARDENS)
+    private Dialogue bryn() {
+        Dialogue d = talk("BRYN", Look.BRYN);
+        if (StoryState.at("w2_marsh", 0) || StoryState.at("w2_marsh", 1)) {
+            return d.say("You walk loud for a knight. Good. The wardens hear you coming.")
+                    .say("My people kept this marsh. We kept the river slow, the water clean, the eels fat.")
+                    .say("The Baron's ditches pull the water out to his fields. The great wardens, the beasts of the marsh, lie down in the mud and don't get up.")
+                    .say("There's the sluice on his channel. Open it, and the fields flood and the marsh lives. Leave it, and Elderemere eats well this year.")
+                    .say("It's your hand on the wheel. Not mine.")
+                    .run(() -> stage("w2_marsh", 2));
+        }
+        if (StoryState.at("w2_marsh", 2)) return d.say("The sluice, knight. It's your hand on the wheel.");
+        if (StoryState.flag("w2_sluice_open")) return d.say("The wardens are moving again. Slowly. They remember how.");
+        if (StoryState.flag("w2_sluice_shut"))
+            return d.say("The water's gone sour where the channel runs dry.").say("It'll go downstream, you know. Years from now, someone will drink it.");
+        return d.say("Mind the mud.");
+    }
+
+    // ---- the Baron's sluice on the marsh (THE DROWNED WARDENS)
+    private Dialogue sluice() {
+        if (!StoryState.at("w2_marsh", 2)) return narration().narrate("A WOODEN SLUICE ACROSS THE BARON'S DRAINAGE CHANNEL. IT CREAKS IN THE CURRENT.");
+        return narration()
+                .narrate("A WOODEN SLUICE ACROSS THE BARON'S DRAINAGE CHANNEL. AN IRON WHEEL WINDS IT UP OR DOWN.")
+                .choose("OPEN THE SLUICE", () -> {
+                            standing(StoryState.KEPT, 2);
+                            standing(StoryState.CONCORD, -1);
+                            StoryState.set("w2_sluice_open");
+                            choice("OPENED THE SLUICE AND LET THE MARSH LIVE");
+                        },
+                        b -> b.narrate("THE WATER ROARS BACK INTO THE MARSH. OUT IN THE REEDS, SOMETHING HUGE BREATHES OUT."))
+                .choose("LEAVE IT SHUT", () -> {
+                            standing(StoryState.CONCORD, 1);
+                            StoryState.set("w2_sluice_shut");
+                            choice("LEFT THE SLUICE SHUT AND LET THE MARSH DRAIN");
+                        },
+                        b -> b.narrate("THE CHANNEL RUNS ON, CARRYING THE MARSH AWAY TOWARD ELDEREMERE'S FIELDS."))
+                .narrateThen("WEDGED IN THE GATE OF THE SLUICE: A PIECE OF CARVED STONE, SLICK WITH WEED.", () -> {
+                    piece(2, 3);
+                    complete("w2_marsh");
+                    gold(60);
+                })
+                .as("BRYN", Look.BRYN).say("Every ditch leads back to one man. The Baron. His hold is north-east of the village.")
+                .run(() -> start("w2_baron"));
+    }
+
+    // ---- the Baron of the Cleared Wood in his hold (THE CLEARED WOOD)
+    private Dialogue baron() {
+        Dialogue d = talk("THE BARON", Look.BARON);
+        if (!StoryState.active("w2_baron")) return d.say("Who let you into my hold? Out. I have a forest to finish.");
+        return d.say("So you are the one undoing my work. Trees. Ditches. Pages.")
+                .say("Do you know what a kingdom is, knight? Timber and grain. That is all it ever was.")
+                .say("The beasts had their age. This one is ours.")
+                .choose("THEN I END IT", () -> fight(EnemyFactory.boss("baron"), true, "w2_baron"), b -> b.say("Come, then. I have cut down older things than you."))
+                .choose("NOT YET", null, b -> b.say("Take your time. The wood will be gone by then."));
+    }
+
+    // the Baron is beaten: the keystone, and the ember grate wakes
+    private void baronFalls() {
+        show(narration()
+                .narrate("THE BARON FALLS AMONG HIS LEDGERS OF TIMBER AND GRAIN.")
+                .narrateThen("SET INTO THE FLOOR UNDER HIS CHAIR, LIKE A HEARTHSTONE: THE KEYSTONE OF THE TABLET.", () -> {
+                    piece(2, StoryState.KEYSTONE);
+                    complete("w2_baron");
+                    gold(150);
+                    item("BaronsBroadsword", "BARON'S BROADSWORD");
+                })
+                .narrate("FAR TO THE SOUTH, IN THE FRACTURE, THE EMBER GRATE BEGINS TO GLOW.")
+                .run(() -> start("w2_fracture")));
+    }
+
+    // ---- Widow Elspeth in the plaza (THE BARON'S TAX)
+    private Dialogue elspeth() {
+        Dialogue d = talk("WIDOW ELSPETH", Look.ELSPETH);
+        if (!StoryState.started("s2_tax")) {
+            return d.say("They took my seed money. 'Forest tax', they called it. There's no forest left near my field to tax!")
+                    .say("It's in a strongbox at the Baron's Hold, north-east. His guards sit on it.")
+                    .choose("I'LL GET IT BACK", () -> start("s2_tax"), b -> b.say("Bless you. Mind his guards."))
+                    .choose("NOT NOW", null, b -> b.say("No. Nobody ever has the time for a widow."));
+        }
+        if (StoryState.at("s2_tax", 0)) return d.say("The Baron's Hold, north-east. The strongbox is guarded.");
+        if (StoryState.at("s2_tax", 1)) {
+            return d.say("You found it? My money?")
+                    .choose("ALL OF IT", () -> choice("GAVE ELSPETH ALL OF HER MONEY BACK"), b -> b.say("Every coin. You're a strange sort of knight."))
+                    .choose("KEEP A CUT", () -> { StoryState.set("s2_tax_cut"); gold(40); choice("KEPT A CUT OF ELSPETH'S MONEY"); },
+                            b -> b.say("...A knight's fee. I see. The Baron called it a tax."))
+                    .narrateThen("SHE PRESSES SOMETHING INTO YOUR HAND: A CARVED STONE HER HUSBAND PLOUGHED UP, YEARS AGO.", () -> {
+                        piece(2, 4);
+                        complete("s2_tax");
+                        gold(40);
+                    });
+        }
+        return d.say("My barley will come up. Something will.");
+    }
+
+    // ---- Farmer Hob at the edge of the fields (BOARS IN THE BARLEY)
+    private Dialogue hob() {
+        Dialogue d = talk("FARMER HOB", Look.HOB);
+        if (!StoryState.started("s2_boars")) {
+            return d.say("Boars in my barley! Black ones, with sick eyes. They never came out of the wood before.")
+                    .say("Now the wood's half gone, they come for the fields.")
+                    .choose("I'LL HUNT THEM", () -> start("s2_boars"), b -> b.say("Four of them would do it. Blighted things."))
+                    .choose("NOT NOW", null, b -> b.say("Then I'll be eating boar-trampled barley all winter."));
+        }
+        if (StoryState.at("s2_boars", 0)) return d.say("Four of them, knight. They're all over the place since the wood came down.");
+        if (StoryState.at("s2_boars", 1)) {
+            return d.say("Four! Here, for your trouble.")
+                    .run(() -> { complete("s2_boars"); gold(60); })
+                    .say("Funny. The druids always said the wood kept the boars and the boars kept the wood.")
+                    .say("I thought it was just a saying.");
+        }
+        return d.say("Barley's coming up straight now. Thank you.");
+    }
+
+    // ---- Edda's bread stall at the Harvest Fair (THE HARVEST FAIR)
+    private Dialogue edda() {
+        Dialogue d = talk("EDDA", Look.EDDA);
+        if (!StoryState.started("w3_fair")) {
+            return d.say("Fresh loaves! ...Well. Fresh this morning. Every night of the fair, bread goes missing from my stall.")
+                    .say("The witch-hunters say it's a beast, crept out of the Hollow in the dark.")
+                    .say("But beasts don't leave crumbs in a line, do they? It runs south-west, toward the old pasture.")
+                    .choose("I'LL FOLLOW IT", () -> start("w3_fair"), b -> b.say("South-west. And if it IS a beast... run."))
+                    .choose("NOT MY CONCERN", null, b -> b.say("No. It never is anyone's."));
+        }
+        if (StoryState.active("w3_fair")) return d.say("South-west, to the old pasture. Follow the crumbs.");
+        if (StoryState.done("w3_fen")) return d.say("I sold the hunters bread the morning they went north.").say("I don't think I'll bake again.");
+        if (StoryState.flag("w3_told")) return d.say("A boy? Little Fen? ...I told the hunters. I thought they'd just give him a talking to.");
+        return d.say("Bread's still going missing. I've stopped minding.");
+    }
+
+    // ---- Fen in the pasture, feeding the little beast (THE HARVEST FAIR)
+    private Dialogue fen() {
+        Dialogue d = talk("FEN", Look.FEN);
+        if (!StoryState.active("w3_fair")) return d.say("Ember's getting bigger. He likes the crust best.");
+        return d.say("Don't tell! Please don't tell!")
+                .narrate("A THIN BOY CROUCHES BY A FLAT ROCK. ON THE ROCK, A HEEL OF EDDA'S BREAD. BEHIND IT, SOMETHING SMALL AND BLACK, WITH SLIT EYES, EATING.")
+                .say("He was all alone in the Hollow. The hunters killed his mother. He was just sitting there in the ash.")
+                .say("His name is Ember. Mine's Fen.")
+                .say("If they find out, they'll say I'm a witch. They'll say HE did the sickness.")
+                .choose("KEEP HIS SECRET", () -> { standing(StoryState.KEPT, 2); StoryState.set("w3_secret"); choice("KEPT FEN'S SECRET"); },
+                        b -> b.say("You won't tell? Not anyone?").say("...Here. I found it under his rock. You have it."))
+                .choose("TELL EDDA", () -> { standing(StoryState.CONCORD, 1); StoryState.set("w3_told"); choice("TOLD EDDA ABOUT FEN AND THE BEAST"); },
+                        b -> b.say("...You'd tell. Course you would. Everyone tells.").narrate("HE THROWS SOMETHING AT YOUR FEET AND RUNS."))
+                .narrateThen("A PIECE OF CARVED STONE, WARM FROM THE LITTLE BEAST'S BELLY.", () -> {
+                    piece(3, 0);
+                    complete("w3_fair");
+                    gold(60);
+                })
+                .narrate("MUSIC DRIFTS OVER FROM THE WEDDING GREEN TO THE WEST. THEN, ALL AT ONCE, IT STOPS.")
+                .run(() -> start("w3_wedding"));
+    }
+
+    // ---- the bride on the Wedding Green (THE WEDDING GREEN, THE BRIDE'S RIBBON)
+    private Dialogue bride() {
+        Dialogue d = talk("THE BRIDE", Look.BRIDE);
+        if (StoryState.active("w3_wedding")) {
+            if (StoryState.at("w3_wedding", 0)) StoryState.setStage("w3_wedding", 1);
+            d.say("Sir knight! They stopped my wedding. The witch-hunters.")
+                    .say("Someone's been seen at night feeding a beast. They say nobody marries until they have a name.");
+            if (StoryState.flag("w3_told")) d.say("Edda said something about a boy in the pasture. They have half a name already.");
+            return d.as("A WITCH-HUNTER", Look.MATTIAS).say("You. Stranger. You came up from the pasture. Give us the name.")
+                    .choose("PROTECT FEN", () -> {
+                                standing(StoryState.KEPT, 1);
+                                standing(StoryState.CONCORD, -1);
+                                StoryState.set("w3_protected");
+                                choice("STOOD BETWEEN THE WITCH-HUNTERS AND FEN");
+                            },
+                            b -> b.say("Then you'll answer for him.").run(() -> fight(hunter(), false, "w3_wedding_fight")))
+                    .choose("GIVE A FALSE NAME", () -> {
+                                standing(StoryState.CONCORD, 1);
+                                StoryState.set("w3_false_name");
+                                choice("GAVE THE WITCH-HUNTERS A FALSE NAME");
+                            },
+                            b -> weddingEnd(b.as("KNIGHT", Look.KNIGHT).say("...A drifter. Gone south yesterday.")
+                                    .as("A WITCH-HUNTER", Look.MATTIAS).say("Hm. Then we'll find him.")
+                                    .narrate("THEY MOVE ON. YOU WONDER WHO THEY WILL FIND IN HIS PLACE.")));
+        }
+        if (StoryState.done("w3_wedding") && !StoryState.started("s3_ribbon")) {
+            return d.say("My ribbon. My mother's ribbon. It was torn off in the struggle, and something out there carried it away.")
+                    .choose("I'LL FIND IT", () -> start("s3_ribbon"), b -> b.say("Thank you. It'll be somewhere around the green."))
+                    .choose("NOT NOW", null, b -> b.say("I'll marry without it, then. I suppose."));
+        }
+        if (StoryState.at("s3_ribbon", 0)) return d.say("Somewhere around the green. Please.");
+        if (StoryState.at("s3_ribbon", 1)) {
+            return d.say("My ribbon! You found it!")
+                    .narrateThen("TIED INTO THE RIBBON'S KNOT, WHERE HER MOTHER HID IT FOR LUCK: A PIECE OF CARVED STONE.", () -> {
+                        piece(3, 4);
+                        complete("s3_ribbon");
+                        gold(50);
+                    })
+                    .say("Mother said it was from the old days, before the walls. I think it wants to go with you.");
+        }
+        return d.say("We'll be married next week. If they let anyone marry anymore.");
+    }
+
+    // the wedding is over, whichever way it went: the piece, and on to the War Road (added to the end of a conversation)
+    private Dialogue weddingEnd(Dialogue d) {
+        return d
+                .narrateThen("THE BRIDE'S FATHER PRESSES A STONE INTO YOUR HAND. 'FOR THE TROUBLE,' HE SAYS. IT IS CARVED.", () -> {
+                    piece(3, 1);
+                    complete("w3_wedding");
+                    gold(70);
+                })
+                .narrate("THE WITCH-HUNTERS KEEP THEIR LEDGER OF NAMES AT THEIR CAMP ON THE WAR ROAD, EAST.")
+                .run(() -> start("w3_warroad"));
+    }
+
+    // a witch-hunter for the Wedding Green fight: a World 3 Corrupted Sentinel at the knight's level
+    private Enemy hunter() {
+        Enemy e = new NPCs.World3.CorruptedSentinel(0, new Utils.Point(0, 0));
+        int lvl = Balance.spawnLevel(3, Balance.Archetype.BRUTE, host.getStoryPlayer().getLevel(), rng);
+        return Balance.scale(e, Balance.Archetype.BRUTE, lvl);
+    }
+
+    // ---- Captain Mattias at the witch-hunters' camp (THE WAR ROAD)
+    private Dialogue mattias() {
+        Dialogue d = talk("CAPTAIN MATTIAS", Look.MATTIAS);
+        if (StoryState.at("w3_warroad", 0) || StoryState.at("w3_warroad", 1)) {
+            return d.say("A knight. Good. The road is thick with things out of the Hollow, and my men are tired.")
+                    .say("We keep the ledger here. Every name the villages give us. Every name gets a hearing.")
+                    .say("Clear the road for my men, and I'll let you read it, if reading's what you came for.")
+                    .run(() -> stage("w3_warroad", 2));
+        }
+        if (StoryState.at("w3_warroad", 2)) return d.say("The road first, knight. Three of them.");
+        if (StoryState.at("w3_warroad", 3)) {
+            d.say("You're good with that blade. Here. Read, if you must.")
+                    .narrate("THE LEDGER LIES OPEN ON A WAR DRUM. NAMES, AND BESIDE EACH ONE, A MARK.");
+            if (StoryState.flag("w3_false_name"))
+                d.narrate("THE LAST LINE READS 'A DRIFTER, GONE SOUTH.' UNDER IT, IN A NEWER HAND: 'NO. THE BAKER'S CRUMB-BOY. FEN. THE PASTURE.'");
+            else d.narrate("THE LAST LINE, STILL WET: 'FEN. A BOY. THE PASTURE. FEEDS THE BEAST.'");
+            return d.choose("TEAR OUT THE PAGE", () -> {
+                                standing(StoryState.KEPT, 1);
+                                standing(StoryState.CONCORD, -2);
+                                StoryState.set("w3_page_torn");
+                                choice("TORE FEN'S NAME OUT OF THE WITCH-HUNTERS' LEDGER");
+                            },
+                            b -> b.say("...I saw that.").say("It doesn't matter, knight. I have a very good memory."))
+                    .choose("LEAVE THE LEDGER", () -> { standing(StoryState.CONCORD, 2); choice("LEFT THE WITCH-HUNTERS' LEDGER AS IT WAS"); },
+                            b -> b.say("Good. Order is all that stands between us and the Hollow."))
+                    .narrateThen("USED AS A WEIGHT ON THE LEDGER'S PAGES: A PIECE OF CARVED STONE. NOBODY STOPS YOU TAKING IT.", () -> {
+                        piece(3, 2);
+                        complete("w3_warroad");
+                        gold(80);
+                    })
+                    .say("There's sickness in the village to the south-east. The beast's doing. Go and see, if you doubt me.")
+                    .run(() -> start("w3_plague"));
+        }
+        if (StoryState.done("w3_fen")) return d.say("Justice was done in the north. You'll understand one day.");
+        return d.say("Every name gets a hearing.");
+    }
+
+    // ---- Healer Agnes at the Plague Village (THE PLAGUE VILLAGE)
+    private Dialogue agnes() {
+        Dialogue d = talk("HEALER AGNES", Look.AGNES);
+        if (StoryState.at("w3_plague", 0) || StoryState.at("w3_plague", 1))
+            return d.say("Keep back. The road is full of the sick, and the things that feed on the sick. Clear it, and then we'll talk.");
+        if (StoryState.at("w3_plague", 2)) {
+            d.say("You cleared the road. Thank you. I can reach the far houses again.")
+                    .say("The hunters say the beast brought the sickness. But the beasts drink from the same river we do. They're sick too.")
+                    .say("The river comes down from the old marshland, far up the valley. Generations ago, they drained it for fields.")
+                    .say("The ground there has been rotting ever since. The water carries the rot here.");
+            if (StoryState.flag("w2_sluice_shut"))
+                d.say("Someone, long ago, could have let that marsh live. They didn't. And we drink the answer.");
+            else if (StoryState.flag("w2_sluice_open"))
+                d.say("There's an old story that a knight once opened the marsh again. It wasn't enough. The Baron's heirs dug new ditches.");
+            return d.narrateThen("SHE HANDS YOU THE STONE SHE GRINDS HER HERBS WITH. ITS UNDERSIDE IS CARVED.", () -> {
+                        piece(3, 3);
+                        complete("w3_plague");
+                        gold(80);
+                    })
+                    .say("Wait. The hunters marched north an hour ago, to the village at the head of the valley.")
+                    .say("They had a name. A boy's name. Go!")
+                    .run(() -> start("w3_fen"));
+        }
+        return d.say("Boil the water. Always boil the water.");
+    }
+
+    // ---- the nailed gate of Fen's village (THE NAILED GATE)
+    private Dialogue nailedGate() {
+        if (!StoryState.at("w3_fen", 0)) return narration().narrate("THE NAILS IN THE GATE ARE ALREADY RUSTING.");
+        Dialogue d = narration()
+                .narrate("THE GATE OF FEN'S VILLAGE IS NAILED SHUT. NOT FROM THE INSIDE.")
+                .narrate("BEYOND IT THE VILLAGE IS SILENT. THE GROUND BY THE GATE IS SCATTERED WITH STONES THE SIZE OF A CHILD'S FIST.")
+                .narrate("AND A HEEL OF BREAD.");
+        if (StoryState.flag("w3_secret")) d.narrate("YOU KEPT HIS SECRET. IT DID NOT MATTER. THEY KNEW HIS FACE.");
+        if (StoryState.flag("w3_page_torn")) d.narrate("YOU TORE OUT THE PAGE. THEY DID NOT NEED IT.");
+        if (StoryState.flag("w3_told")) d.narrate("YOU TOLD. THEY LISTENED.");
+        return d.narrate("FAR TO THE SOUTH, IN THE HATCHING HOLLOW, SOMETHING HAS BEGUN TO SCREAM.")
+                .as("KNIGHT", Look.KNIGHT).say("...Fen.")
+                .run(() -> {
+                    StoryState.set("w3_fen_dead");
+                    choice("ARRIVED TOO LATE FOR FEN");
+                    complete("w3_fen");
+                    start("w3_watcher");
+                });
+    }
+
+    // ---- the Watcher in the Ash, in the Hatching Hollow (THE WATCHER IN THE ASH)
+    private Dialogue watcher() {
+        Dialogue d = talk("THE WATCHER IN THE ASH", Look.WATCHER);
+        if (!StoryState.active("w3_watcher")) return d.say("...").narrate("IT DOES NOT LOOK AT YOU. IT IS LOOKING AT THE VILLAGES. ALL OF THEM.");
+        return d.say("I watched.")
+                .say("I watched the boy bring bread. I watched them bring stones.")
+                .say("The little one he fed has gone down into the Hollow to grow. It will remember. It will count.")
+                .say("And you, knight with no past. You watched too.")
+                .choose("THEN WATCH THIS", () -> fight(EnemyFactory.boss("watcher"), true, "w3_watcher"), b -> b.say("I have seen this before as well."))
+                .choose("NOT YET", null, b -> b.say("I will be here. Watching is all I do."));
+    }
+
+    // the Watcher is beaten: the keystone, and the ash-gate to World 4 opens
+    private void watcherFalls() {
+        show(narration()
+                .narrate("THE WATCHER COLLAPSES INTO ASH. FOR A MOMENT, THE WHOLE VALLEY FEELS UNOBSERVED.")
+                .narrateThen("IN THE ASH: THE KEYSTONE OF THE TABLET, WARM AS A HEARTH.", () -> {
+                    piece(3, StoryState.KEYSTONE);
+                    complete("w3_watcher");
+                    gold(200);
+                    item("BeastbaneBarrier", "BEASTBANE BARRIER");
+                })
+                .narrate("THE ASH HEAPED AT THE BACK OF THE HOLLOW STIRS, AND PARTS LIKE A CURTAIN. BEYOND IT: BRACKENFORD, BURNING.")
+                .run(() -> start("w3_hollow")));
+    }
+
+    // ---- the crier at the Harvest Fair (THE CHAMPION OF THE FAIR)
+    private Dialogue crier() {
+        Dialogue d = talk("THE CRIER", Look.CRIER);
+        if (!StoryState.started("s3_fair")) {
+            return d.say("Hear ye, hear ye! A purse of gold for whoever clears the roads around the fairground!")
+                    .say("The merchants won't come if the roads aren't safe. And the merchants pay me.")
+                    .choose("I'LL CLEAR THEM", () -> start("s3_fair"), b -> b.say("A champion! Four of the brutes, and the purse is yours."))
+                    .choose("NOT NOW", null, b -> b.say("Hear ye! Anyone? Anyone braver?"));
+        }
+        if (StoryState.at("s3_fair", 0)) return d.say("Four of the brutes around the fairground, champion!");
+        if (StoryState.at("s3_fair", 1)) {
+            return d.say("Hear ye! The Champion of the Fair!")
+                    .run(() -> { complete("s3_fair"); gold(100); })
+                    .say("Mind you don't spend it all on Edda's bread. Ha!");
+        }
+        return d.say("Hear ye! The roads are safe! Mostly!");
     }
 
     // ================================================================= WORLD 4: THE RECKONING

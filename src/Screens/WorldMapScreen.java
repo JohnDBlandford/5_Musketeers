@@ -3,6 +3,7 @@ package Screens;
 import BattleSystem.BattleUI;
 import Engine.*;
 import Locations.NamedLocations;
+import Story.StoryDirector;
 
 import java.awt.*;
 import java.awt.geom.Point2D;
@@ -14,7 +15,7 @@ import java.util.Set;
 
 // The world map (press M while walking). It is the world's REAL tile map shrunk down: every tile of World1Map / World2Map
 // becomes 2x2 map pixels coloured from its own sprite, so roads, houses, rivers and forests sit exactly where they are in game.
-//   - the colours are graded toward each world's era (famine dust, a green land being cut down, ash and plague)
+//   - the colours are graded toward each world's era (famine dust, a green land being cut down, ash and plague, embers)
 //   - the border is torn and burnt instead of a straight rectangle edge
 //   - everything the knight has not discovered yet is hidden under fog; finding a place clears the fog around it
 //   - pins: gray = not discovered yet, gold = discovered (you can travel there), green with a flag = where the knight is now
@@ -23,17 +24,29 @@ import java.util.Set;
 // ARROWS / WASD pick a pin, ENTER travels there, clicking a pin travels too, Q / E switch world, Z / X or the mouse wheel zoom,
 // B opens the bestiary, M or ESC closes.
 // Travelling uses PlayLevelScreen's own waypoint move, so level, XP, HP and gear are kept.
+//
+// WORLD 4 CHANGES (search for "WORLD 4:"):
+//   - World 4 has its own tab (its places are in NamedLocations). The tab stays hidden until World 4 is UNLOCKED: the knight
+//     has reached it (StoryDirector.world4Unlocked(), or any World 4 place discovered, which also covers older saves).
+//   - on World 1's map the Hollow's label changes from "DABBAH'S HOLLOW - SEALED" to "DABBAH'S HOLLOW - OPEN (WORLD 4)" once
+//     it is unlocked, its clouds thin out, and clicking it opens the World 4 tab, where its places can be travelled to.
+//   - the World 3 and World 4 places have lore lines, the story portals are marked on every world, and the world label /
+//     colour grading know World 4.
 public final class WorldMapScreen extends Screen {
     private final PlayLevelScreen playLevelScreen;
     private final KeyLocker keyLocker = new KeyLocker();
 
-    // map sizes in tiles (from world1_map.txt and world2_map.txt) so the pins sit where the places really are.
-    // A world that is not listed here (a new World 3 map) uses the bounding box of its places instead.
+    // map sizes in tiles (from the map files) so the pins sit where the places really are.
+    // A world that is not listed here uses the bounding box of its places instead.
     private static final java.util.Map<String, int[]> MAP_TILES = new HashMap<>();
     static {
         MAP_TILES.put("world1", new int[] { 148, 136 });
         MAP_TILES.put("world2_map", new int[] { 132, 124 });
+        MAP_TILES.put("world3_map", new int[] { 132, 124 });
+        MAP_TILES.put("world4_map", new int[] { 148, 136 });   // WORLD 4: the same map as World 1
     }
+
+    private static final String WORLD4 = "world4_map";
 
     // ---- the story layer (from the sign scripts and the design document) ----
     // what the map says about each place once it is found: { one-line lore, faction or "" }
@@ -55,6 +68,24 @@ public final class WorldMapScreen extends Screen {
         LORE.put("MINSTER & SCRIPTORIUM", new String[] { "DOCTRINE IS WRITTEN HERE. IN TIME THIS BODY WILL BECOME THE CONCORD.", "CONCORD" });
         LORE.put("MARSH & DRAINAGE", new String[] { "ONCE HOME TO RIVER-WARDENS. NOW DRAINED AT SCALE FOR MORE FIELDS.", "" });
         LORE.put("THE FRACTURE", new String[] { "BURNED SO LONG THE EARTH ITSELF CRACKED. NOTHING GROWS HERE.", "" });
+        // World 3 - The Age of Watching
+        LORE.put("HARVEST FAIR", new String[] { "THE LAST GOOD HARVEST. BREAD GOES MISSING FROM THE STALLS EVERY NIGHT.", "" });
+        LORE.put("FEN'S VILLAGE", new String[] { "ITS GATE IS NAILED SHUT. NOT FROM THE INSIDE.", "" });
+        LORE.put("WEDDING GREEN", new String[] { "A WEDDING, STOPPED BY WITCH-HUNTERS WHO WANT A NAME.", "" });
+        LORE.put("WAR ROAD", new String[] { "THE WITCH-HUNTERS' CAMP. THEY KEEP A LEDGER OF EVERY NAME THEY ARE GIVEN.", "CONCORD" });
+        LORE.put("FEN'S PASTURE", new String[] { "A BOY LEAVES BREAD ON A FLAT ROCK HERE. SOMETHING SMALL COMES TO EAT IT.", "KEPT GROVE" });
+        LORE.put("PLAGUE VILLAGE", new String[] { "THE HUNTERS BLAME THE BEAST. THE HEALER BLAMES THE RIVER.", "" });
+        LORE.put("HATCHING HOLLOW", new String[] { "WHERE THE BEASTS HATCH. SOMETHING MADE OF ASH WATCHES OVER IT.", "" });
+        // World 4 - Dabbah's Hollow (World 1, burning)
+        LORE.put("ASHEN BRACKENFORD", new String[] { "BRACKENFORD AGAIN, BURNING. ALL THREE FACTIONS HAVE COME FOR THE END.", "" });
+        LORE.put("CONCORD SIEGE CAMP", new String[] { "THE CONCORD'S LAST SIEGE LINE ON THE NORTH ROAD. CAPTAIN VALE HOLDS IT.", "CONCORD" });
+        LORE.put("THE LAST GROVE", new String[] { "THE KEPT REMEMBER HERE, TO THE VERY END.", "KEPT GROVE" });
+        LORE.put("CHORUS CLOISTER", new String[] { "THE HOLLOW CHORUS SINGS THE DEBT. THE LAST SEED WAITS IN ITS CELLARS.", "HOLLOW CHORUS" });
+        LORE.put("THE ALTAR", new String[] { "WHERE THE BEAST ONCE DRANK. THE CHORUS HAS GATHERED HERE FOR ITS RITE.", "HOLLOW CHORUS" });
+        LORE.put("SALTED FIELDS", new String[] { "THE BARREN FIELDS, SALTED AND BURNT. A KEPT STONE IS HIDDEN HERE.", "" });
+        LORE.put("BURNT BARROWS", new String[] { "THE OLD MOUNDS ARE OPEN. WHATEVER WAS BURIED HAS RISEN.", "" });
+        LORE.put("CINDER WOOD", new String[] { "THE WARDEN'S OLD YARD. NOTHING IS COUNTED HERE ANY MORE.", "" });
+        LORE.put("THE HOLLOW'S GATE", new String[] { "DABBAH'S HOLLOW, OPEN AT LAST. THE JUDGE WAITS BELOW.", "" });
     }
 
     private static Color factionColor(String f) {
@@ -71,7 +102,7 @@ public final class WorldMapScreen extends Screen {
         return "ENEMIES LV " + b[0] + "-" + b[1];
     }
 
-    // landmarks drawn on the map that are not waypoints (tile positions from World1Map / World2Map and the map files)
+    // landmarks drawn on the map that are not waypoints (tile positions from the World maps and the map files)
     private static final int POI_PORTAL = 0, POI_HOLLOW = 1, POI_CONCORD = 2, POI_STONES = 3;
     private static final class Poi {
         final String map, label;
@@ -83,10 +114,18 @@ public final class WorldMapScreen extends Screen {
     }
     private static final List<Poi> POIS = new ArrayList<>();
     static {
-        POIS.add(new Poi("world1", "DABBAH'S HOLLOW - SEALED", 74, 7, POI_HOLLOW, true)); // the gate tiles 229-252, opened for the finale
+        // WORLD 4: World 1's Hollow says SEALED or OPEN (WORLD 4) depending on whether World 4 is unlocked (see poiLabel)
+        POIS.add(new Poi("world1", "DABBAH'S HOLLOW", 74, 7, POI_HOLLOW, true)); // the gate tiles 229-252, opened for the finale
         POIS.add(new Poi("world1", "CONCORD BANNER", 70, 49, POI_CONCORD, false));
+        POIS.add(new Poi("world1", "STANDING STONE: WORLD 2", 55, 87, POI_PORTAL, false));
         POIS.add(new Poi("world2_map", "PORTAL: WORLD 1", 75, 40, POI_PORTAL, false));
+        POIS.add(new Poi("world2_map", "EMBER GRATE: WORLD 3", 68, 109, POI_PORTAL, false));
         POIS.add(new Poi("world2_map", "STANDING STONES", 18, 41, POI_STONES, false)); // the Kept circle's stones
+        POIS.add(new Poi("world3_map", "PORTAL: WORLD 2", 78, 70, POI_PORTAL, false));
+        POIS.add(new Poi("world3_map", "ASH-GATE: WORLD 4", 66, 104, POI_PORTAL, false));
+        POIS.add(new Poi(WORLD4, "DABBAH'S HOLLOW - OPEN", 74, 7, POI_HOLLOW, true));
+        POIS.add(new Poi(WORLD4, "CONCORD BANNER", 70, 49, POI_CONCORD, false));
+        POIS.add(new Poi(WORLD4, "PORTAL: WORLD 2", 55, 87, POI_PORTAL, false));
     }
 
     private static final Key[] KEYS = { Key.M, Key.ESC, Key.Q, Key.E, Key.UP, Key.DOWN, Key.LEFT, Key.RIGHT,
@@ -108,11 +147,11 @@ public final class WorldMapScreen extends Screen {
     private static final Color NAME_LOCKED = new Color(150, 150, 150);
     private static final Color LABEL_BG = new Color(0, 0, 0, 180);
 
-    private final List<String> worlds = new ArrayList<>(); // map names, in the order NamedLocations lists them
+    private final List<String> allWorlds = new ArrayList<>(); // map names, in the order NamedLocations lists them
     private final java.util.Map<String, Terrain> terrainCache = new HashMap<>();
     private BufferedImage fog;          // fog of war for the shown world (rebuilt on open and on world switch)
     private BufferedImage vignette;
-    private int worldIndex;
+    private int worldIndex;             // index into worlds() (the worlds that can be shown right now)
     private int selected; // index into placesOf(current world)
     private int frame;
     private boolean confirmArmed; // ENTER / SPACE travel on release, so the held key does not reach the knight
@@ -138,7 +177,24 @@ public final class WorldMapScreen extends Screen {
     public WorldMapScreen(PlayLevelScreen playLevelScreen) {
         this.playLevelScreen = playLevelScreen;
         for (NamedLocations.Place p : NamedLocations.all())
-            if (!worlds.contains(p.map)) worlds.add(p.map);
+            if (!allWorlds.contains(p.map)) allWorlds.add(p.map);
+    }
+
+    // WORLD 4: has the knight reached World 4? (the story's flag, being there now, or any World 4 place found: older saves)
+    private boolean world4Unlocked() {
+        if (StoryDirector.world4Unlocked()) return true;
+        String here = playLevelScreen.getCurrentMapName();
+        if (here != null && here.startsWith("world4")) return true;
+        for (NamedLocations.Place p : playLevelScreen.getDiscoveredPlaces()) if (p.map.equals(WORLD4)) return true;
+        return false;
+    }
+
+    // WORLD 4: the worlds that have a tab right now (World 4 only once it is unlocked)
+    private List<String> worlds() {
+        List<String> out = new ArrayList<>();
+        boolean w4 = world4Unlocked();
+        for (String m : allWorlds) if (!m.equals(WORLD4) || w4) out.add(m);
+        return out;
     }
 
     // called every time the map is opened: starts on the knight's world, with his current place selected
@@ -151,7 +207,7 @@ public final class WorldMapScreen extends Screen {
         lastMx = MouseInput.getX();
         lastMy = MouseInput.getY();
         for (Key k : KEYS) keyLocker.lockKey(k); // the M that opened the map must not close it again
-        int w = worlds.indexOf(playLevelScreen.getCurrentMapName());
+        int w = worlds().indexOf(playLevelScreen.getCurrentMapName());
         worldIndex = Math.max(0, w);
         selectCurrentOrFirst();
         terrain(world()); // the first time a world is shown its real map is read once, then kept
@@ -168,7 +224,10 @@ public final class WorldMapScreen extends Screen {
     }
 
     private String world() {
-        return worlds.isEmpty() ? "" : worlds.get(worldIndex);
+        List<String> ws = worlds();
+        if (ws.isEmpty()) return "";
+        if (worldIndex >= ws.size()) worldIndex = 0;
+        return ws.get(worldIndex);
     }
 
     private List<NamedLocations.Place> placesOf(String map) {
@@ -268,13 +327,33 @@ public final class WorldMapScreen extends Screen {
             if (hit >= 0) {
                 selected = hit;
                 tryTravel(placesOf(world()).get(hit));
+                return;
+            }
+            // WORLD 4: clicking World 1's Hollow opens the World 4 tab once it is unlocked
+            if (onHollow(click.x, click.y)) {
+                if (world4Unlocked()) showWorld(WORLD4);
+                else showNote("SEALED - THE HOLLOW OPENS WHEN YOU REACH WORLD 4");
             }
         }
     }
 
     private void switchWorld(int dir) {
-        if (worlds.size() < 2) return;
-        worldIndex = (worldIndex + dir + worlds.size()) % worlds.size();
+        List<String> ws = worlds();
+        if (ws.size() < 2) return;
+        worldIndex = (worldIndex + dir + ws.size()) % ws.size();
+        afterWorldSwitch();
+    }
+
+    // WORLD 4: jumps straight to a world's tab (if it has one right now)
+    private void showWorld(String map) {
+        int i = worlds().indexOf(map);
+        if (i < 0) return;
+        worldIndex = i;
+        afterWorldSwitch();
+        showNote("WORLD 4 - PICK A PLACE TO TRAVEL TO");
+    }
+
+    private void afterWorldSwitch() {
         selectCurrentOrFirst();
         noteTimer = 0;
         fog = buildFog(world());
@@ -356,6 +435,15 @@ public final class WorldMapScreen extends Screen {
         int[] t = tiles(p.map);
         int tx = p.tileX < 0 ? t[0] / 2 : p.tileX, ty = p.tileY < 0 ? t[1] / 2 : p.tileY;
         return new java.awt.Point(r.x + (int) ((tx + 0.5) * r.width / t[0]), r.y + (int) ((ty + 0.5) * r.height / t[1]));
+    }
+
+    // WORLD 4: is this point on World 1's Hollow (its eye, or the clouds right around it)?
+    private boolean onHollow(int x, int y) {
+        if (!world().equals(HOLLOW_MAP) || !viewRect().contains(x, y)) return false;
+        java.awt.Rectangle r = mapRect(HOLLOW_MAP);
+        int[] t = tiles(HOLLOW_MAP);
+        int hx = r.x + (int) ((74 + 0.5) * r.width / t[0]), hy = r.y + (int) ((7 + 0.5) * r.height / t[1]);
+        return Math.abs(x - hx) <= 40 && Math.abs(y - hy) <= 26;
     }
 
     // index of the pin (or its name label) under this point, or -1
@@ -514,8 +602,10 @@ public final class WorldMapScreen extends Screen {
     }
 
     // ---- living shadow over Dabbah's Hollow: two layers of dark cloud drifting against each other, with red light inside
+    // WORLD 4: once World 4 is unlocked the clouds are thinner (the Hollow is open)
     private void drawHollowClouds(GraphicsHandler gh, String map, java.awt.Rectangle r) {
         if (!map.equals(HOLLOW_MAP)) return;
+        boolean open = world4Unlocked();
         int[] t = tiles(map);
         int sub = 2; // cloud cells per tile
         int x0 = (int) Math.floor(HOLLOW_X - HOLLOW_RX), y0 = (int) Math.max(0, Math.floor(HOLLOW_Y - HOLLOW_RY));
@@ -535,6 +625,7 @@ public final class WorldMapScreen extends Screen {
                     double a = fbm(tu / 7 + time, tv / 5 - time * 0.4, 4242);
                     double b = fbm(tu / 5 - time * 0.7, tv / 6 + time * 0.3, 977);
                     double dens = Math.min(1, edge * 1.8) * (0.55 + 0.6 * (a * 0.6 + b * 0.4));
+                    if (open) dens *= 0.6;
                     int level = (int) Math.floor(Math.min(1, dens) * 4 + bayer(i, j) - 0.3);
                     if (level <= 0) continue;
                     int alpha = new int[] { 0, 110, 170, 215, 240 }[Math.min(4, level)];
@@ -556,6 +647,13 @@ public final class WorldMapScreen extends Screen {
         for (NamedLocations.Place p : placesOf(map))
             if (playLevelScreen.getDiscoveredPlaces().contains(p) && Math.hypot(tx - p.tileX, ty - p.tileY) < p.radius + 18) return true;
         return false;
+    }
+
+    // WORLD 4: World 1's Hollow says whether World 4 is open yet
+    private String poiLabel(Poi poi) {
+        if (poi.kind == POI_HOLLOW && poi.map.equals(HOLLOW_MAP))
+            return world4Unlocked() ? "DABBAH'S HOLLOW - OPEN (WORLD 4)" : "DABBAH'S HOLLOW - SEALED";
+        return poi.label;
     }
 
     private void drawPois(GraphicsHandler gh, String map, java.awt.Rectangle r, java.awt.Rectangle[] placeLabels) {
@@ -610,7 +708,8 @@ public final class WorldMapScreen extends Screen {
                 }
             }
             // a small label below, above, right or left of it: the first spot that covers no other name (none fits: no label)
-            int tw = BattleUI.font().getTextWidth(poi.label, 1, 1) + 8;
+            String label = poiLabel(poi);
+            int tw = BattleUI.font().getTextWidth(label, 1, 1) + 8;
             java.awt.Rectangle[] tries = { new java.awt.Rectangle(x - tw / 2, y + 12, tw, 13), new java.awt.Rectangle(x - tw / 2, y - 28, tw, 13),
                     new java.awt.Rectangle(x + 14, y - 6, tw, 13), new java.awt.Rectangle(x - 14 - tw, y - 6, tw, 13) };
             java.awt.Rectangle lr = null;
@@ -622,19 +721,21 @@ public final class WorldMapScreen extends Screen {
             if (lr == null) continue;
             used.add(lr);
             gh.drawFilledRectangle(lr.x, lr.y, lr.width, lr.height, new Color(0, 0, 0, 150));
-            BattleUI.font().draw(gh, poi.label, lr.x + 4, lr.y + 3, 1, 1, labelColor);
+            // WORLD 4: an open Hollow on World 1's map is shown in gold (click it to see World 4)
+            boolean openHollow = poi.kind == POI_HOLLOW && poi.map.equals(HOLLOW_MAP) && world4Unlocked();
+            BattleUI.font().draw(gh, label, lr.x + 4, lr.y + 3, 1, 1, openHollow ? BattleUI.GOLD : labelColor);
         }
     }
 
     private void drawWorldSwitcher(GraphicsHandler gh) {
         String w = world();
-        String label = w.contains("2") ? "WORLD 2" : (w.contains("3") ? "WORLD 3" : "WORLD 1");
+        String label = NamedLocations.worldName(w);   // WORLD 4: knows World 4
         String sub = theme(w).subtitle;
         java.awt.Rectangle l = arrowLeft(), rr = arrowRight();
         int mid = (l.x + l.width + rr.x) / 2;
         BattleUI.shadowText(gh, label, mid - BattleUI.textW(label, 3) / 2, 42, 3, BattleUI.WHITE);
         BattleUI.textCenter(gh, sub, mid, 70, 1, new Color(200, 80, 70));
-        boolean many = worlds.size() > 1;
+        boolean many = worlds().size() > 1;
         drawArrowButton(gh, l, "Q", many, l.contains(MouseInput.getX(), MouseInput.getY()));
         drawArrowButton(gh, rr, "E", many, rr.contains(MouseInput.getX(), MouseInput.getY()));
     }
@@ -710,7 +811,7 @@ public final class WorldMapScreen extends Screen {
 
         String status;
         Color sc;
-        if (noteTimer > 0) { status = note; sc = BattleUI.RED; }
+        if (noteTimer > 0) { status = note; sc = note.startsWith("WORLD 4") ? BattleUI.GOLD : BattleUI.RED; }
         else if (isHere) { status = "YOU ARE HERE"; sc = NAME_HERE; }
         else if (isFound) { status = "PRESS ENTER OR CLICK TO TRAVEL"; sc = BattleUI.GOLD; }
         else { status = "UNDISCOVERED - WALK THERE TO UNLOCK"; sc = NAME_LOCKED; }
@@ -737,7 +838,8 @@ public final class WorldMapScreen extends Screen {
 
     private static Theme theme(String map) {
         Theme t = new Theme();
-        if (map.contains("2")) { t.tint = 0x1c2a22; t.tintAmount = 0.18; t.darken = 0.82; t.desat = 0.20; t.subtitle = "THE LONG EROSION"; }
+        if (map.contains("4")) { t.tint = 0x3a0c0a; t.tintAmount = 0.30; t.darken = 0.70; t.desat = 0.35; t.subtitle = "DABBAH'S HOLLOW"; }   // WORLD 4: embers
+        else if (map.contains("2")) { t.tint = 0x1c2a22; t.tintAmount = 0.18; t.darken = 0.82; t.desat = 0.20; t.subtitle = "THE LONG EROSION"; }
         else if (map.contains("3")) { t.tint = 0x2a2a34; t.tintAmount = 0.25; t.darken = 0.78; t.desat = 0.40; t.subtitle = "THE AGE OF WATCHING"; }
         else { t.tint = 0x3a2614; t.tintAmount = 0.22; t.darken = 0.80; t.desat = 0.35; t.subtitle = "THE RECKONING"; }
         return t;

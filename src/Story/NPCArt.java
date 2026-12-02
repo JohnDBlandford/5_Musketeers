@@ -6,7 +6,7 @@ import java.awt.image.BufferedImage;
 import java.util.EnumMap;
 import java.util.Map;
 
-// STORY: every World 1 story character and object, drawn in code as small pixel sprites (16x24 for people, scaled x3 in
+// STORY: every story character and object (Worlds 1-4), drawn in code as small pixel sprites (16x24 for people, scaled x3 in
 // the world like the other NPCs). No image files: each Look is a set of colours, a body shape and a prop, painted with
 // rectangles, then given a dark 1-pixel outline. Frame 2 is the "breathing" frame (the upper body dips by 1 pixel).
 // The dialogue box uses the same pictures, enlarged, as portraits.
@@ -15,7 +15,13 @@ public final class NPCArt {
 
     public enum Look {
         KNIGHT, WREN, HESTER, IDA, BESS, JOSS, VALE, ANSEL, MIREL, MAUD, ELSA, HALE, WARDEN,
-        GRAVE, GRAVE_BREAD, WALL, MARK, MOUND, CACHE, STONE
+        GRAVE, GRAVE_BREAD, WALL, MARK, MOUND, CACHE, STONE,
+        // World 2 (Elderemere): the reeve, the woodcutters' foreman, the druid, the scribe, the last river-warden, the widow,
+        // the farmer, the Baron himself, and the marsh sluice
+        REEVE, GARTH, ROWAN, OSRIC, BRYN, ELSPETH, HOB, BARON, SLUICE,
+        // World 3 (the Harvest Fair): Fen, the baker, the witch-hunters' captain, the plague healer, the bride, the crier,
+        // the Watcher in the Ash, and the nailed gate of Fen's village
+        FEN, EDDA, MATTIAS, AGNES, BRIDE, CRIER, WATCHER, GATE
     }
 
     private static final Map<Look, BufferedImage[]> CACHE_IMG = new EnumMap<>(Look.class);
@@ -38,7 +44,8 @@ public final class NPCArt {
         Color hood, belt, eye = new Color(30, 22, 20);
         int hairStyle = 1;      // 0 none, 1 short, 2 long, 3 bun, 4 white long, 5 kerchief
         boolean robe, child, helmet, mask, tall, patches, bandage;
-        int prop;               // 0 none, 1 staff, 2 shovel, 3 basket, 4 spear, 5 bread, 6 book, 7 scythe+basket, 8 sword
+        boolean beak, crown;    // a plague doctor's beaked mask; a noble's gold circlet
+        int prop;               // 0 none, 1 staff, 2 shovel, 3 basket, 4 spear, 5 bread, 6 book, 7 scythe+basket, 8 sword, 9 axe
         Color propColor = new Color(120, 86, 50);
     }
 
@@ -72,6 +79,40 @@ public final class NPCArt {
             case WARDEN: p.tall = true; p.robe = true; p.hood = new Color(46, 34, 26); p.cloth = new Color(58, 44, 32);
                 p.cloth2 = new Color(110, 90, 50); p.mask = true; p.hairStyle = 0; p.prop = 7; p.skin = new Color(220, 210, 190);
                 p.eye = new Color(200, 40, 30); break;
+            // ---- World 2
+            case REEVE: p.hair = new Color(140, 136, 130); p.cloth = new Color(60, 80, 120); p.cloth2 = new Color(42, 56, 88);
+                p.belt = new Color(150, 120, 60); p.prop = 6; p.propColor = new Color(120, 84, 50); break;
+            case GARTH: p.skin = new Color(196, 140, 100); p.hair = new Color(150, 64, 30); p.cloth = new Color(120, 92, 60);
+                p.cloth2 = new Color(60, 84, 50); p.patches = true; p.belt = new Color(60, 44, 30); p.prop = 9;
+                p.propColor = new Color(170, 172, 180); break;
+            case ROWAN: p.hairStyle = 2; p.hair = new Color(96, 70, 40); p.robe = true; p.cloth = new Color(54, 96, 54);
+                p.cloth2 = new Color(36, 66, 40); p.hood = new Color(70, 110, 60); p.prop = 1; break;
+            case OSRIC: p.skin = SKIN_PALE; p.hairStyle = 1; p.hair = new Color(110, 90, 70); p.robe = true;
+                p.cloth = new Color(214, 206, 184); p.cloth2 = new Color(170, 140, 70); p.prop = 6; p.propColor = new Color(90, 60, 40); break;
+            case BRYN: p.hairStyle = 2; p.hair = new Color(110, 120, 130); p.cloth = new Color(60, 110, 110); p.cloth2 = new Color(40, 76, 80);
+                p.prop = 4; p.propColor = new Color(110, 170, 200); break;
+            case ELSPETH: p.skin = SKIN_PALE; p.hairStyle = 5; p.cloth = new Color(100, 84, 70); p.cloth2 = new Color(74, 60, 50);
+                p.robe = true; break;
+            case HOB: p.hair = new Color(200, 170, 90); p.cloth = new Color(160, 130, 86); p.cloth2 = new Color(110, 90, 60);
+                p.patches = true; p.prop = 2; p.propColor = new Color(120, 120, 126); break;
+            case BARON: p.tall = true; p.hair = new Color(50, 34, 26); p.cloth = new Color(130, 30, 34); p.cloth2 = new Color(70, 20, 24);
+                p.belt = new Color(200, 170, 70); p.crown = true; p.prop = 8; break;
+            // ---- World 3
+            case FEN: p.child = true; p.hair = new Color(40, 32, 28); p.cloth = new Color(110, 100, 80); p.cloth2 = new Color(80, 70, 56);
+                p.patches = true; p.prop = 5; break;
+            case EDDA: p.hairStyle = 3; p.hair = new Color(130, 80, 50); p.robe = true; p.cloth = new Color(224, 214, 196);
+                p.cloth2 = new Color(130, 96, 66); p.prop = 5; break;
+            case MATTIAS: p.helmet = true; p.cloth = new Color(40, 36, 40); p.cloth2 = new Color(170, 30, 30); p.belt = new Color(90, 70, 40);
+                p.prop = 4; p.propColor = new Color(170, 170, 180); break;
+            case AGNES: p.skin = SKIN_PALE; p.robe = true; p.hood = new Color(30, 28, 30); p.cloth = new Color(44, 40, 44);
+                p.cloth2 = new Color(28, 26, 28); p.hairStyle = 0; p.beak = true; p.eye = new Color(200, 200, 160); break;
+            case BRIDE: p.hairStyle = 2; p.hair = new Color(210, 170, 90); p.robe = true; p.cloth = new Color(236, 232, 222);
+                p.cloth2 = new Color(196, 190, 180); p.hood = new Color(240, 240, 236); p.belt = new Color(190, 60, 70); break;
+            case CRIER: p.hair = new Color(90, 60, 40); p.cloth = new Color(200, 160, 40); p.cloth2 = new Color(150, 40, 40);
+                p.belt = new Color(60, 40, 30); p.prop = 3; break;
+            case WATCHER: p.tall = true; p.robe = true; p.hood = new Color(70, 66, 64); p.cloth = new Color(96, 92, 88);
+                p.cloth2 = new Color(54, 50, 50); p.mask = true; p.hairStyle = 0; p.skin = new Color(180, 176, 170);
+                p.eye = new Color(230, 60, 30); break;
             default: break;
         }
         return p;
@@ -86,6 +127,8 @@ public final class NPCArt {
             case MOUND: return new BufferedImage[]{ mound(false), mound(true) };
             case CACHE: return new BufferedImage[]{ cache(false), cache(true) };
             case STONE: return new BufferedImage[]{ stone(false), stone(true) };
+            case SLUICE: return new BufferedImage[]{ sluice(0), sluice(1) };
+            case GATE: return still(nailedGate());
             default: break;
         }
         P p = recipe(l);
@@ -168,6 +211,17 @@ public final class NPCArt {
         px(g, hx + 1, ey, p.eye);
         px(g, hx + headW - 2, ey, p.eye);
         if (p.mask) { px(g, hx + 1, ey, p.eye); px(g, hx + headW - 2, ey, p.eye); }
+        if (p.beak) {   // the plague healer's long bone-white beak
+            Color bone = new Color(220, 210, 180);
+            rect(g, hx + 1, ey + 1, headW - 1, 1, bone);
+            rect(g, hx + 2, ey + 2, headW, 1, bone);
+            px(g, hx + headW + 1, ey + 3, bone);
+        }
+        if (p.crown) {  // a gold circlet with three points
+            Color gold = new Color(220, 186, 70);
+            rect(g, hx, hy - 1, headW, 1, gold);
+            px(g, hx, hy - 2, gold); px(g, hx + headW / 2, hy - 2, gold); px(g, hx + headW - 1, hy - 2, gold);
+        }
 
         // props
         Color pc = p.propColor;
@@ -185,6 +239,9 @@ public final class NPCArt {
                 rect(g, cx - bodyW / 2 - 4, ty + 5, 5, 4, new Color(140, 104, 56)); rect(g, cx - bodyW / 2 - 4, ty + 4, 5, 1, new Color(196, 160, 90));
                 break;
             case 8: rect(g, px0, ty + 2, 1, 9, new Color(200, 204, 214)); rect(g, px0 - 1, ty + 2, 3, 1, new Color(160, 120, 40)); break;
+            case 9: // a felling axe on the shoulder
+                rect(g, px0, ty - 4, 1, 14, new Color(120, 86, 50));
+                rect(g, px0 + 1, ty - 4, 2, 4, pc); px(g, px0 + 3, ty - 3, pc); break;
             default: break;
         }
         g.dispose();
@@ -275,6 +332,40 @@ public final class NPCArt {
         rect(g, 2, 2, 8, 17, new Color(110, 106, 100));
         rect(g, 3, 1, 6, 1, new Color(130, 126, 118));
         rect(g, 5, 6, 2, 6, glint ? new Color(220, 180, 90) : new Color(70, 64, 60));
+        g.dispose();
+        return outline(img);
+    }
+
+    // the marsh sluice (World 2): a wooden gate across a channel, water lapping at it
+    private static BufferedImage sluice(int frame) {
+        BufferedImage img = new BufferedImage(20, 16, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        rect(g, 0, 11, 20, 5, new Color(50, 90, 110));
+        rect(g, frame == 0 ? 2 : 6, 12, 4, 1, new Color(120, 170, 190));
+        rect(g, frame == 0 ? 12 : 9, 14, 4, 1, new Color(120, 170, 190));
+        rect(g, 2, 1, 2, 14, new Color(90, 66, 40));
+        rect(g, 16, 1, 2, 14, new Color(90, 66, 40));
+        for (int k = 0; k < 4; k++) rect(g, 4, 3 + k * 3, 12, 2, k % 2 == 0 ? new Color(130, 96, 60) : new Color(112, 82, 50));
+        rect(g, 9, 0, 2, 4, new Color(70, 70, 76));   // the wheel's spindle
+        rect(g, 7, 0, 6, 1, new Color(110, 110, 118));
+        g.dispose();
+        return outline(img);
+    }
+
+    // the gate of Fen's village (World 3): planks nailed across it, a red mark daubed on them
+    private static BufferedImage nailedGate() {
+        BufferedImage img = new BufferedImage(20, 22, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        rect(g, 1, 0, 3, 22, new Color(80, 60, 40));
+        rect(g, 16, 0, 3, 22, new Color(80, 60, 40));
+        rect(g, 4, 2, 12, 19, new Color(60, 46, 34));
+        for (int k = 0; k < 5; k++) {
+            int y = 3 + k * 4;
+            rect(g, 2, y, 16, 2, new Color(128, 98, 66));
+            px(g, 3, y, new Color(170, 170, 176));
+            px(g, 16, y, new Color(170, 170, 176));
+        }
+        for (int k = 0; k < 8; k++) { px(g, 6 + k, 5 + k, new Color(150, 24, 24)); px(g, 13 - k, 5 + k, new Color(150, 24, 24)); }
         g.dispose();
         return outline(img);
     }

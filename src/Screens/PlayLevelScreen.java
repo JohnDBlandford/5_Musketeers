@@ -101,6 +101,7 @@ import Pets.PetSpecies;
 // TEST KEYS REMOVED: the T (glitch double battle), G (Dabbah test fight) and 4 (jump to World 4) keys, infinite gold,
 // every egg unlocked from the start, and the test items in the starting inventory are gone. The PLAY TEST option on the
 // title screen (Game.PlayTest) is the way to try the whole game quickly now.
+// STARTING GEAR (search for "STARTING GEAR"): a new game starts with a full set of gray (COMMON) World 1 gear, equipped.
 // DAY/NIGHT CHANGES (search for "DAY/NIGHT:"): a 20-minute day that runs while exploring (Environment.DayNightCycle), night
 // darkness with a light around the knight, a clock in the top-right corner, per-world weather (Environment.Weather), a few
 // more random encounters at night, and the time of day saved with the game.
@@ -293,6 +294,27 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         // the starting supplies. consumables take inventory slots (one per stack) but are not shown on the inventory screen yet
         for (int i = 0; i < 3; i++) inventory.addConsumable(Consumables.HARDTACK_RATION);
         for (int i = 0; i < 2; i++) inventory.addConsumable(Consumables.WATER_BOTTLE);
+        giveStartingGear();   // STARTING GEAR
+    }
+
+    // STARTING GEAR: a new game starts with one gray (COMMON) World 1 item in every slot, already equipped. These four were
+    // picked so none of them is also a World 1 quest reward (the Rusted Shortsword, Warped Buckler and Cracked Hunting Bow
+    // still come from Wren, Ida and the Dry River). Loading a save replaces them with the saved gear.
+    private static final String[] STARTING_GEAR = {
+            "Item.Sword.World1.BentKitchenCleaver",
+            "Item.RangedWeapon.World1.SplinteredSling",
+            "Item.Shield.World1.PatchedWoodShield",
+            "Item.Armor.World1.BeggarsWrapsArmor" };
+
+    private void giveStartingGear() {
+        for (String className : STARTING_GEAR) {
+            Item item = createItem(className);
+            if (item == null) continue;   // a renamed class is skipped (createItem prints which one)
+            inventory.addItem(item);
+            inventory.toggleItemEquip(inventory.getAllItems().size() - 1);
+        }
+        syncGearHealth();
+        player.setCurrentHP(player.getMaxHP());   // the armour's bonus HP starts full
     }
 
 

@@ -31,6 +31,10 @@ import java.util.Random;
 // fight, rendered to pixel art (see DabbahCarving). World 1's keystone: the black dragon. World 4's: the five-headed hydra.
 // PIXEL: the tablets are drawn in pixel art like the sprites and bosses: drawn small, then blown up 2x with no smoothing,
 // with a small sandstone palette, dithering, grain, chips and cracks, bevelled breaks, and shaded paint (see PIXEL).
+// World 2's tablet is "THE BREAKING": the great oak with the axe in it, the Kept's standing stones, the scribe writing over
+// the compact, the drained marsh with its warden lying down, the Baron on a throne of stumps, and Dabbah watching from the
+// crack in the middle. World 3's is "THE VERDICT": Fen and the little beast, the stopped wedding, the witch-hunters' ledger,
+// the poisoned river, the nailed gate with the stones in front of it, and Dabbah, young, in the middle.
 // World 4's tablet is "THE RECKONING": the three factions' banners, the Concord marching, the altar of the Chorus, Fen
 // offering bread to the small beast, the Hollow's gate with the knight before it, and in the middle the five-headed judge.
 public final class TabletScreen {
@@ -51,8 +55,16 @@ public final class TabletScreen {
                     "THE CHILD ANSWERED. ITS SENTENCE BEGAN WITH HUNGER, BECAUSE HUNGER GIVES BACK WHAT WAS TAKEN: THE GRAIN RETURNS TO THE EARTH, THE WATER RETURNS TO THE DEEP, AND THE PEOPLE LEARN WHAT THE LAND FELT.",
                     "THE ONE WHO CARRIES THE BASKETS BELIEVES HE SERVES THE JUDGE. HE SERVES ONLY THE HUNGER.",
                     "THIS IS NOT THE END OF THE SENTENCE. IT IS THE FIRST WORD OF IT." },
-            { "(THE WORLD 2 TABLET IS NOT CARVED YET.)" },
-            { "(THE WORLD 3 TABLET IS NOT CARVED YET.)" },
+            { "THE COMPACT WAS NOT BROKEN IN A DAY. IT WAS BROKEN ONE TREE AT A TIME, ONE DITCH AT A TIME, ONE PAGE AT A TIME.",
+                    "THE PEOPLE WROTE A NEW LAW OVER THE OLD ONE AND CALLED IT DOMINION. THE FEW WHO REMEMBERED THE OLD WORDS CALLED THEMSELVES THE KEPT.",
+                    "THE WARDENS OF THE MARSH LAY DOWN IN THE MUD. THE BEASTS OF THE WOOD CAME OUT INTO THE FIELDS. NOTHING WAS PUNISHED. EVERYTHING WAS COUNTED.",
+                    "THE ONE WHO CLEARED THE WOOD BELIEVED HE WAS BUILDING A KINGDOM. HE WAS BUILDING A DEBT.",
+                    "THE EARTH CRACKED WHERE THE FIRES BURNED LONGEST. THROUGH THE CRACK, THE JUDGE WAS ALREADY WATCHING." },
+            { "IN THE AGE OF WATCHING THE PEOPLE FEARED THE BEASTS, AND HUNTED ONE ANOTHER FOR THEM. EVERY VILLAGE KEPT A LEDGER OF NAMES.",
+                    "ONE CHILD FED A BEAST THAT HAD NO MOTHER. HE GAVE IT BREAD, WHICH WAS ALL HE HAD. HIS NAME WAS FEN.",
+                    "THE SICKNESS CAME DOWN THE RIVER FROM THE DRAINED MARSH, AS THE COMPACT SAID IT WOULD. THE PEOPLE BLAMED THE BEAST, AND THEN THE BOY.",
+                    "THEY NAILED THE GATE AND THREW THE STONES. THE LITTLE BEAST WATCHED FROM THE HOLLOW, AND LEARNED WHAT KINDNESS IS PAID WITH HERE.",
+                    "THE VERDICT WAS GIVEN. THE BEAST WENT DOWN INTO THE DARK TO GROW, AND TO COUNT. WHEN IT RISES, ITS NAME WILL BE DABBAH." },
             { "THE SENTENCE WAS NEVER HUNGER. HUNGER WAS ONLY THE QUESTION, ASKED SLOWLY: WHAT WILL YOU DO WHEN THE LAND TAKES BACK WHAT YOU TOOK?",
                     "THE CONCORD ANSWERED WITH STEEL. THE CHORUS ANSWERED WITH SURRENDER. THE KEPT ANSWERED WITH MEMORY. THE JUDGE COUNTED EVERY ANSWER.",
                     "ONCE, ONE CHILD ANSWERED WITH BREAD. HIS NAME WAS FEN. THE VILLAGE STONED HIM FOR IT, AND THE JUDGE LEARNED THAT HERE, KINDNESS IS PUNISHED.",
@@ -592,16 +604,18 @@ public final class TabletScreen {
         grain(pic, 11 + world, 700);
         Graphics2D g = pixelPen(pic), p = pixelPen(pig);
         if (world == 1) carveSentence(g, p);
+        else if (world == 2) carveBreaking(g, p);
+        else if (world == 3) carveVerdict(g, p);
         else if (world == 4) carveReckoning(g, p);
-        else {   // Worlds 2 and 3: not carved yet, just the frame lines
-            relief(g, new Rectangle(20, 20, PW - 40, PH - 40));
-        }
         g.dispose();
         p.dispose();
         keep = new boolean[pig.getWidth() * pig.getHeight()];
         // DABBAH in the keystone (World 1: the dragon rising from the riverbed; World 4: the hydra over the Hollow's gate)
         if (world == 1) new DabbahCarving(false, 136, 102).stamp(pic, pig, false, 120 - 68, 113 - 102, 0, 0);
         if (world == 4) new DabbahCarving(true, 132, 92).stamp(pic, pig, true, 125 - 66, 107 - 92, 125, 122);
+        // World 2: the dragon watching through the crack in the earth; World 3: the same dragon, smaller, newly hatched
+        if (world == 2) new DabbahCarving(false, 124, 92).stamp(pic, pig, false, 120 - 62, 104 - 92, 0, 0);
+        if (world == 3) new DabbahCarving(false, 104, 78).stamp(pic, pig, false, 120 - 52, 100 - 78, 0, 0);
         weather(pic, world);   // PIXEL
         vignette(pic);
         return new BufferedImage[]{ blowUp(pic, PW, PH), blowUp(shadePaint(pig, pic), PW, PH) };
@@ -745,6 +759,187 @@ public final class TabletScreen {
         Shape empty = poly(380, 266, 384, 246, 420, 246, 424, 266);
         relief(g, empty);
         paint(p, empty, OCHRE);
+    }
+
+    // WORLD 2: THE BREAKING
+    private static void carveBreaking(Graphics2D g, Graphics2D p) {
+        Color OCHRE = new Color(176, 58, 36), BLUE = new Color(52, 98, 142), GOLDP = new Color(214, 170, 64);
+        Color GREEN = new Color(70, 130, 70), BARK = new Color(110, 78, 50), BONE = new Color(222, 206, 170);
+        groove(g, 8, 268, PW - 8, 268, 3);
+        groove(g, 8, 44, PW - 8, 44, 2);
+        Random r = new Random(5);
+        for (int x = 14; x < PW - 20; x += 24) glyph(g, (x / 24 + 1) % 7, x, 20, r);
+
+        // PIECE 0 (left top): the great oak, an axe bitten into its trunk, and the stone it grew around
+        Shape crown = new java.awt.geom.Ellipse2D.Float(24, 52, 96, 54);
+        relief(g, crown);
+        paint(p, crown, GREEN);
+        for (int k = 0; k < 4; k++) relief(g, new java.awt.geom.Ellipse2D.Float(30 + k * 22, 46 + (k % 2) * 6, 24, 20));
+        Shape trunk = poly(62, 146, 64, 100, 80, 100, 84, 146);
+        relief(g, trunk);
+        paint(p, trunk, BARK);
+        groove(g, 84, 118, 110, 108, 2);   // the axe handle
+        Shape head = poly(76, 112, 86, 106, 88, 124, 78, 124);
+        relief(g, head);
+        paint(p, head, BONE);
+        g.setColor(DEEP); g.fillRect(68, 128, 10, 10);   // the stone in the heartwood
+        paint(p, new Rectangle(70, 130, 6, 6), GOLDP);
+
+        // PIECE 1 (left bottom): the Kept's circle: three standing stones and a druid with a staff, arms open
+        for (int k = 0; k < 3; k++) {
+            Shape st = poly(16 + k * 40, 266, 18 + k * 40, 196 + (k % 2) * 10, 34 + k * 40, 192 + (k % 2) * 10, 36 + k * 40, 266);
+            relief(g, st);
+            groove(g, 26 + k * 40, 212 + (k % 2) * 10, 26 + k * 40, 236 + (k % 2) * 10, 1.5f);   // the carved eye-line
+        }
+        Shape druid = poly(66, 266, 70, 228, 84, 226, 88, 266);
+        relief(g, druid);
+        paint(p, druid, GREEN);
+        relief(g, new java.awt.geom.Ellipse2D.Float(69, 212, 13, 13));
+        groove(g, 92, 266, 94, 206, 2);   // the staff
+        groove(g, 70, 232, 58, 220, 1.5f);
+
+        // PIECE 2 (right top): the scribe at his desk, writing the new law over the old page
+        Shape desk = poly(362, 146, 366, 112, 452, 112, 456, 146);
+        relief(g, desk);
+        Shape book = poly(376, 110, 414, 104, 452, 110, 452, 92, 414, 86, 376, 92);
+        relief(g, book);
+        paint(p, book, BONE);
+        for (int k = 0; k < 3; k++) groove(g, 382, 96 + k * 5, 408, 94 + k * 5, 1);   // the old lines
+        for (int k = 0; k < 3; k++) groove(g, 420, 94 + k * 5, 446, 96 + k * 5, 1.5f);   // scraped over with the new
+        Shape monk = poly(424, 84, 428, 56, 446, 54, 450, 84);
+        relief(g, monk);
+        paint(p, monk, OCHRE);
+        relief(g, new java.awt.geom.Ellipse2D.Float(429, 42, 14, 14));
+        groove(g, 428, 70, 410, 92, 2);   // his arm and quill
+
+        // PIECE 3 (right bottom): the drained marsh: the waves cut by a straight ditch, a great warden lying in the mud
+        for (int row = 0; row < 3; row++)
+            for (int x = 350; x < 470; x += 16) {
+                int y = 172 + row * 14;
+                groove(g, x, y + 4, x + 4, y, 1.5f);
+                groove(g, x + 4, y, x + 8, y + 4, 1.5f);
+                paint(p, new Rectangle(x, y, 9, 5), BLUE);
+            }
+        groove(g, 344, 214, 470, 214, 3);   // the Baron's ditch, dead straight
+        Shape warden = poly(360, 262, 368, 240, 410, 232, 448, 240, 458, 262);
+        relief(g, warden);
+        paint(p, warden, new Color(60, 70, 60));
+        groove(g, 368, 246, 380, 246, 1.5f);   // its closed eye
+
+        // PIECE 4 (centre bottom): the Baron on a throne of stumps, a row of felled trees at his feet
+        for (int k = 0; k < 6; k++) {
+            int x = 152 + k * 30;
+            if (k == 2 || k == 3) continue;
+            Shape stump = poly(x, 266, x + 2, 252, x + 16, 252, x + 18, 266);
+            relief(g, stump);
+            paint(p, stump, BARK);
+            g.setColor(DEEP); g.drawOval(x + 5, 252, 8, 4);   // the rings
+        }
+        Shape throne = poly(214, 266, 216, 228, 266, 228, 268, 266);
+        relief(g, throne);
+        paint(p, throne, BARK);
+        Shape baron = poly(228, 262, 232, 236, 250, 234, 254, 262);
+        relief(g, baron);
+        paint(p, baron, OCHRE);
+        relief(g, new java.awt.geom.Ellipse2D.Float(234, 220, 14, 14));
+        for (int k = 0; k < 3; k++) groove(g, 234 + k * 6, 220, 236 + k * 6, 214, 1.5f);   // the crown
+        paint(p, new Rectangle(234, 214, 14, 4), GOLDP);
+
+        // KEYSTONE (centre): DABBAH watching through the crack in the earth (DabbahCarving, stamped in carve()), the crack below it
+        groove(g, 200, 206, 222, 196, 2);
+        groove(g, 222, 196, 240, 210, 2);
+        groove(g, 240, 210, 262, 194, 2);
+        groove(g, 262, 194, 282, 208, 2);
+    }
+
+    // WORLD 3: THE VERDICT
+    private static void carveVerdict(Graphics2D g, Graphics2D p) {
+        Color OCHRE = new Color(176, 58, 36), BLUE = new Color(52, 98, 142), GOLDP = new Color(214, 170, 64), BLACK = new Color(40, 28, 22);
+        Color BONE = new Color(222, 206, 170), SICK = new Color(110, 130, 60);
+        groove(g, 8, 268, PW - 8, 268, 3);
+        groove(g, 8, 44, PW - 8, 44, 2);
+        Random r = new Random(7);
+        for (int x = 14; x < PW - 20; x += 24) glyph(g, (x / 24 + 5) % 7, x, 20, r);
+
+        // PIECE 0 (left top): Fen kneeling, holding out bread to the little beast
+        Shape boy = poly(28, 146, 32, 112, 46, 110, 50, 146);
+        relief(g, boy);
+        paint(p, boy, BLUE);
+        relief(g, new java.awt.geom.Ellipse2D.Float(31, 96, 14, 14));
+        groove(g, 48, 118, 76, 124, 2);   // his arm
+        Shape bread = new java.awt.geom.Ellipse2D.Float(74, 118, 14, 9);
+        relief(g, bread);
+        paint(p, bread, GOLDP);
+        Shape beast = poly(92, 146, 96, 124, 112, 118, 124, 128, 126, 146);
+        relief(g, beast);
+        paint(p, beast, BLACK);
+        groove(g, 112, 120, 110, 108, 1.5f);   // a stub of a horn
+        g.setColor(BLOOD_LIT); g.fillRect(112, 126, 4, 2);   // its slit eye
+
+        // PIECE 1 (left bottom): the wedding under its arch, and a witch-hunter pointing
+        groove(g, 20, 266, 20, 200, 2);
+        groove(g, 84, 266, 84, 200, 2);
+        groove(g, 20, 200, 52, 186, 2);
+        groove(g, 52, 186, 84, 200, 2);
+        for (int k = 0; k < 2; k++) {
+            int x = 32 + k * 24;
+            Shape body = poly(x, 266, x + 4, 230, x + 16, 228, x + 20, 266);
+            relief(g, body);
+            paint(p, body, k == 0 ? BONE : OCHRE);
+            relief(g, new java.awt.geom.Ellipse2D.Float(x + 4, 214, 13, 13));
+        }
+        Shape hunter = poly(100, 266, 104, 226, 118, 224, 122, 266);
+        relief(g, hunter);
+        paint(p, hunter, BLACK);
+        relief(g, new java.awt.geom.Ellipse2D.Float(104, 210, 13, 13));
+        groove(g, 104, 232, 86, 222, 2);   // the pointing arm
+        groove(g, 110, 230, 110, 244, 2);  // the cross on his chest
+        groove(g, 104, 236, 116, 236, 2);
+
+        // PIECE 2 (right top): the ledger of names, one line struck through
+        Shape ledger = poly(360, 140, 362, 62, 410, 56, 412, 134);
+        relief(g, ledger);
+        paint(p, ledger, BONE);
+        Shape ledger2 = poly(412, 134, 410, 56, 458, 62, 460, 140);
+        relief(g, ledger2);
+        paint(p, ledger2, BONE);
+        for (int k = 0; k < 6; k++) {
+            groove(g, 368, 70 + k * 11, 402, 68 + k * 11, 1);
+            groove(g, 418, 68 + k * 11, 452, 70 + k * 11, 1);
+        }
+        groove(g, 416, 118, 454, 116, 3);   // the last name, cut deep
+
+        // PIECE 3 (right bottom): the river running sick out of the north, a body laid beside it
+        for (int k = 0; k < 4; k++) {
+            int y = 168 + k * 14;
+            groove(g, 344 + k * 8, y, 470, y + 18, 1.5f);
+            paint(p, new Rectangle(380 + k * 12, y + 6, 40, 4), SICK);
+        }
+        Shape lying = poly(360, 262, 362, 250, 430, 248, 432, 262);
+        relief(g, lying);
+        paint(p, lying, BONE);
+        relief(g, new java.awt.geom.Ellipse2D.Float(434, 246, 13, 13));
+        glyph(g, 7, 396, 228, r);   // a skull over them
+
+        // PIECE 4 (centre bottom): the nailed gate, the stones thrown in front of it, and a heel of bread
+        Shape gate = poly(206, 266, 206, 220, 274, 220, 274, 266);
+        relief(g, gate);
+        for (int k = 0; k < 4; k++) groove(g, 206, 228 + k * 10, 274, 228 + k * 10, 1.5f);   // the planks
+        groove(g, 212, 224, 268, 262, 2.5f);   // the daubed mark
+        groove(g, 268, 224, 212, 262, 2.5f);
+        for (int k = 0; k < 7; k++) {
+            Shape stone = new java.awt.geom.Ellipse2D.Float(160 + k * 9 + (k % 3) * 2, 256 - (k % 2) * 4, 8, 7);
+            relief(g, stone);
+        }
+        Shape heel = new java.awt.geom.Ellipse2D.Float(290, 254, 16, 10);
+        relief(g, heel);
+        paint(p, heel, GOLDP);
+
+        // KEYSTONE (centre): DABBAH, young, newly hatched in the ash (DabbahCarving, stamped in carve()), the broken egg under it
+        groove(g, 196, 206, 212, 192, 2);
+        groove(g, 212, 192, 222, 204, 2);
+        groove(g, 258, 204, 270, 190, 2);
+        groove(g, 270, 190, 286, 206, 2);
     }
 
     // WORLD 4: THE RECKONING

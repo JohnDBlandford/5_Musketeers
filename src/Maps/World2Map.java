@@ -8,14 +8,19 @@ import GameObject.Portal;
 import Level.EnhancedMapTile;
 import Level.Map;
 import Level.NPC;
-import NPCs.Dummy;
 import Scripts.DoorScript;
 import Scripts.PortalScript;
-import Scripts.World1.KeptGroveScript;
 import Scripts.World2.*;
+import Story.KeptPortalScript;
+import Story.NPCArt.Look;
+import Story.StoryNPC;
+import Story.StoryState;
 import Tilesets.World2Tileset;
 import Utils.Point;
 
+// STORY CHANGES (search for "STORY:"): the World 2 story characters and objects (loadNPCs, ids 201+), and the ember grate in
+// The Fracture is now a story portal (KeptPortalScript(2)): it wakes once the Baron has fallen.
+// Each story NPC stands on the nearest walkable tile to the tile given below, so if one looks off, change its two numbers.
 public class World2Map extends Map {
     public World2Map() {
         super("world2_map.txt", new World2Tileset());
@@ -32,9 +37,10 @@ public class World2Map extends Map {
         enhancedMapTiles.add(portal);
 
         // the ember grate in the middle of The Fracture leads on to World 3 (the Harvest Fair)
+        // STORY: was PortalScript; asleep until the Baron of the Cleared Wood has fallen (THE CLEARED WOOD)
         Portal world3portal = new Portal(getMapTile(68, 109).getX(), getMapTile(68, 109).getY(),
                 "world3_map", 66 * 48, 66 * 48, 48, 48);
-        world3portal.setInteractScript(new PortalScript());
+        world3portal.setInteractScript(new KeptPortalScript(2));
         enhancedMapTiles.add(world3portal);
 
         // red tavern on the top-left of the Eldermere plaza; the trigger sits on the step in front of its double door
@@ -54,7 +60,7 @@ public class World2Map extends Map {
         oldWoodKeptCircle.setInteractScript(new OldWoodKeptCircleScript());
         enhancedMapTiles.add(oldWoodKeptCircle);
 
-        //Old Wood & Kept Circle
+        //Woodcutters' Clearing
         Sign woodcuttersClearing = new Sign(getMapTile(43, 43).getLocation(), "Sign.png",32, 32,1.3f);
         woodcuttersClearing.setInteractScript(new WoodcuttersClearingScript());
         enhancedMapTiles.add(woodcuttersClearing);
@@ -80,5 +86,28 @@ public class World2Map extends Map {
         enhancedMapTiles.add(theFracture);
 
         return enhancedMapTiles;
+    }
+
+    // STORY: the World 2 story characters and objects (the story itself is in StoryDirector, WORLD 2).
+    //   new StoryNPC(id, storyId, look, map, tileX, tileY, visibleWhen)
+    @Override
+    public ArrayList<NPC> loadNPCs() {
+        ArrayList<NPC> storyNPCs = new ArrayList<>();
+        // Elderemere plaza (you arrive at about tile 70, 48): the reeve starts the World 2 story
+        storyNPCs.add(new StoryNPC(201, "w2_reeve", Look.REEVE, this, 72, 47, null));
+        storyNPCs.add(new StoryNPC(202, "w2_elspeth", Look.ELSPETH, this, 67, 50, null));
+        storyNPCs.add(new StoryNPC(203, "w2_hob", Look.HOB, this, 75, 51, null));
+        // Woodcutters' Clearing
+        storyNPCs.add(new StoryNPC(204, "w2_garth", Look.GARTH, this, 50, 41, null));
+        // Old Wood & Kept Circle (the standing stones)
+        storyNPCs.add(new StoryNPC(205, "w2_rowan", Look.ROWAN, this, 20, 42, null));
+        // Minster & Scriptorium
+        storyNPCs.add(new StoryNPC(206, "w2_osric", Look.OSRIC, this, 97, 49, null));
+        // Marsh & Drainage
+        storyNPCs.add(new StoryNPC(207, "w2_bryn", Look.BRYN, this, 86, 70, null));
+        storyNPCs.add(new StoryNPC(208, "w2_sluice", Look.SLUICE, this, 90, 72, null));
+        // Baron's Hold (until he falls)
+        storyNPCs.add(new StoryNPC(209, "w2_baron", Look.BARON, this, 103, 24, () -> !StoryState.done("w2_baron")));
+        return storyNPCs;
     }
 }

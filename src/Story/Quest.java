@@ -27,7 +27,7 @@ public final class Quest {
         this.objectives = objectives;
     }
 
-    // ---------------------------------------------------------------- World 1
+    // ---------------------------------------------------------------- World 1 (Worlds 2, 3 and 4 follow below)
     // Main quests run in order (each one starts when the one before it ends); side quests can be picked up at any time.
     private static final List<Quest> ALL = new ArrayList<>();
 
@@ -93,7 +93,105 @@ public final class Quest {
                 "READ THE NAMES ON THE WALL (%n/6)."));
     }
 
-    // ---------------------------------------------------------------- World 4: the Reckoning (see World4Story.java)
+
+    // ---------------------------------------------------------------- World 2: The Long Erosion (the past: the compact is broken)
+    static {
+        // main
+        add(new Quest("w2_reeve", 2, true, -1, "STRANGER IN ELDEREMERE", "REEVE ALDOUS", "ELDEREMERE",
+                "You stepped out of the standing stone into a green, busy Elderemere. The reeve says the Baron wants the whole forest cut, and someone has to tell his foreman the druids are cursing the axes.",
+                "50 GOLD",
+                "FIND FOREMAN GARTH AT THE WOODCUTTERS' CLEARING, WEST OF ELDEREMERE."));
+        add(new Quest("w2_druid", 2, true, KEPTQ(), "THE KEPT CIRCLE", "FOREMAN GARTH", "OLD WOOD & KEPT CIRCLE",
+                "The Baron's axemen have gone into the Old Wood, where the druids still keep an older promise.",
+                "70 GOLD",
+                "GO TO THE KEPT CIRCLE IN THE OLD WOOD, FAR WEST.",
+                "DRIVE THE BARON'S MEN OUT OF THE OLD WOOD (%n/3).",
+                "SPEAK TO THE DRUID ROWAN AT THE STANDING STONES."));
+        add(new Quest("w2_minster", 2, true, CONCORDQ(), "WHAT THE SCRIBES WROTE", "DRUID ROWAN", "MINSTER & SCRIPTORIUM",
+                "Rowan says the scribes at the Minster are writing a new law over the old one. The compact is being scraped off the page.",
+                "DEPENDS ON YOUR CHOICE",
+                "FIND BROTHER OSRIC IN THE SCRIPTORIUM, EAST OF ELDEREMERE."));
+        add(new Quest("w2_marsh", 2, true, KEPTQ(), "THE DROWNED WARDENS", "BROTHER OSRIC", "MARSH & DRAINAGE",
+                "The marsh south-east of Elderemere is being drained for fields. The river-wardens who lived in it are dying with it.",
+                "DEPENDS ON YOUR CHOICE",
+                "GO TO THE MARSH, SOUTH-EAST OF ELDEREMERE.",
+                "SPEAK TO BRYN, THE LAST RIVER-WARDEN.",
+                "DECIDE WHAT TO DO WITH THE SLUICE."));
+        add(new Quest("w2_baron", 2, true, -1, "THE CLEARED WOOD", "BRYN", "BARON'S HOLD",
+                "Every axe, every ditch, every page traces back to one man. The Baron of the Cleared Wood waits in his hold.",
+                "THE TABLET'S KEYSTONE, 150 GOLD",
+                "GO TO THE BARON'S HOLD, NORTH-EAST.",
+                "FACE THE BARON OF THE CLEARED WOOD."));
+        add(new Quest("w2_fracture", 2, true, -1, "THE FRACTURE", "THE KEYSTONE", "THE FRACTURE",
+                "With the Baron gone the ember grate in the scorched ground to the south has woken. It leads further on in time.",
+                "THE WAY FORWARD",
+                "STEP THROUGH THE EMBER GRATE IN THE FRACTURE, FAR SOUTH."));
+        // side
+        add(new Quest("s2_tax", 2, false, -1, "THE BARON'S TAX", "WIDOW ELSPETH", "BARON'S HOLD",
+                "The Baron's men took Elspeth's seed money as 'forest tax'. It sits in a strongbox at the hold.",
+                "A TABLET PIECE, GOLD",
+                "WIN FIGHTS AROUND THE BARON'S HOLD (%n/3).",
+                "BRING THE TAX BACK TO WIDOW ELSPETH IN ELDEREMERE."));
+        add(new Quest("s2_boars", 2, false, -1, "BOARS IN THE BARLEY", "FARMER HOB", "ELDEREMERE",
+                "Boars have been tearing up Hob's barley. They never came out of the wood before the wood started coming down.",
+                "60 GOLD",
+                "DEFEAT BLIGHTED BOARS IN WORLD 2 (%n/4).",
+                "RETURN TO FARMER HOB."));
+    }
+
+    // ---------------------------------------------------------------- World 3: The Age of Watching (Fen's story)
+    static {
+        // main
+        add(new Quest("w3_fair", 3, true, -1, "THE HARVEST FAIR", "EDDA", "HARVEST FAIR",
+                "Bread goes missing from Edda's stall every night of the fair, and the witch-hunters are asking questions.",
+                "60 GOLD",
+                "FOLLOW THE TRAIL OF CRUMBS TO FEN'S PASTURE, SOUTH-WEST.",
+                "SPEAK TO THE BOY IN THE PASTURE."));
+        add(new Quest("w3_wedding", 3, true, -1, "THE WEDDING GREEN", "EDDA", "WEDDING GREEN",
+                "The witch-hunters have stopped a wedding on the green. Someone has been seen feeding a beast, and they want a name.",
+                "DEPENDS ON YOUR CHOICE",
+                "GO TO THE WEDDING GREEN, WEST OF THE FAIR.",
+                "SPEAK TO THE BRIDE."));
+        add(new Quest("w3_warroad", 3, true, CONCORDQ(), "THE WAR ROAD", "THE BRIDE", "WAR ROAD",
+                "The witch-hunters keep a ledger of names at their camp on the War Road. Fen's might already be in it.",
+                "DEPENDS ON YOUR CHOICE",
+                "GO TO THE WITCH-HUNTERS' CAMP ON THE WAR ROAD, EAST.",
+                "SPEAK TO CAPTAIN MATTIAS.",
+                "CLEAR THE WAR ROAD FOR THE CAPTAIN (%n/3).",
+                "RETURN TO CAPTAIN MATTIAS."));
+        add(new Quest("w3_plague", 3, true, -1, "THE PLAGUE VILLAGE", "CAPTAIN MATTIAS", "PLAGUE VILLAGE",
+                "The hunters say the beast brought the sickness to the village in the south-east. The healer there says otherwise.",
+                "80 GOLD",
+                "GO TO THE PLAGUE VILLAGE, SOUTH-EAST.",
+                "CLEAR THE SICK ROAD (%n/3).",
+                "SPEAK TO HEALER AGNES."));
+        add(new Quest("w3_fen", 3, true, -1, "THE NAILED GATE", "HEALER AGNES", "FEN'S VILLAGE",
+                "The hunters marched north to Fen's village with a name. You have to get there first.",
+                "-",
+                "GO TO FEN'S VILLAGE, NORTH OF THE FAIR."));
+        add(new Quest("w3_watcher", 3, true, -1, "THE WATCHER IN THE ASH", "THE NAILED GATE", "HATCHING HOLLOW",
+                "Something saw what was done to Fen. It is waiting where the beasts hatch, south of the fair.",
+                "THE TABLET'S KEYSTONE, 200 GOLD",
+                "GO TO THE HATCHING HOLLOW, SOUTH OF THE FAIR.",
+                "FACE THE WATCHER IN THE ASH."));
+        add(new Quest("w3_hollow", 3, true, -1, "THE LAST GATE", "THE KEYSTONE", "HATCHING HOLLOW",
+                "The Watcher's ash has opened a gate. Beyond it is Brackenford again, burning, and the Hollow open in the north.",
+                "WORLD 4",
+                "STEP THROUGH THE ASH-GATE IN THE HATCHING HOLLOW."));
+        // side
+        add(new Quest("s3_ribbon", 3, false, -1, "THE BRIDE'S RIBBON", "THE BRIDE", "WEDDING GREEN",
+                "In the struggle the bride's ribbon was torn away and carried off. She wants it back before she is married in it.",
+                "A TABLET PIECE, GOLD",
+                "WIN FIGHTS AROUND THE WEDDING GREEN (%n/3).",
+                "RETURN THE RIBBON TO THE BRIDE."));
+        add(new Quest("s3_fair", 3, false, -1, "THE CHAMPION OF THE FAIR", "THE CRIER", "HARVEST FAIR",
+                "The fair's crier is offering a purse to anyone brave enough to clear the roads around the fairground.",
+                "100 GOLD",
+                "WIN FIGHTS AROUND THE HARVEST FAIR (%n/4).",
+                "CLAIM YOUR PURSE FROM THE CRIER."));
+    }
+
+    // ---------------------------------------------------------------- World 4: the Reckoning (StoryDirector, WORLD 4)
     static {
         // main
         add(new Quest("w4_road", 4, true, -1, "THE LAST ROAD", "ELSA", "BRACKENFORD",
@@ -149,7 +247,20 @@ public final class Quest {
             case "w1_water": return "THE BARROWS, FAR TO THE NORTH-EAST, UP THE VALLEY.";
             case "w1_graves": return "ASHWOOD, FAR TO THE NORTH-WEST, ACROSS THE VALLEY.";
             case "w1_warden": return "OLD MAUD AT KEPT GROVE, WEST OF BRACKENFORD ALONG THE WEST ROAD.";
-            case "w1_kept": return "WORLD 2: THE PAST. ELDEREMERE.";
+            case "w1_kept": return "WORLD 2: THE PAST. FIND REEVE ALDOUS IN THE ELDEREMERE PLAZA.";
+            case "w2_reeve": return "THE KEPT CIRCLE IN THE OLD WOOD, FAR WEST OF ELDEREMERE.";
+            case "w2_druid": return "THE MINSTER & SCRIPTORIUM, EAST OF ELDEREMERE.";
+            case "w2_minster": return "THE MARSH, SOUTH-EAST OF ELDEREMERE.";
+            case "w2_marsh": return "THE BARON'S HOLD, NORTH-EAST OF ELDEREMERE.";
+            case "w2_baron": return "THE FRACTURE, FAR SOUTH. THE EMBER GRATE HAS WOKEN.";
+            case "w2_fracture": return "WORLD 3: THE HARVEST FAIR. FIND EDDA AT HER BREAD STALL.";
+            case "w3_fair": return "THE WEDDING GREEN, WEST OF THE FAIR.";
+            case "w3_wedding": return "THE WITCH-HUNTERS' CAMP ON THE WAR ROAD, EAST.";
+            case "w3_warroad": return "THE PLAGUE VILLAGE, SOUTH-EAST.";
+            case "w3_plague": return "FEN'S VILLAGE, NORTH OF THE FAIR. HURRY.";
+            case "w3_fen": return "THE HATCHING HOLLOW, SOUTH OF THE FAIR.";
+            case "w3_watcher": return "THE ASH-GATE IN THE HATCHING HOLLOW.";
+            case "w3_hollow": return "WORLD 4: BRACKENFORD. FIND ELSA IN THE SQUARE.";
             case "w4_road": return "THE ALTAR IN THE DRY RIVER, SOUTH-EAST OF BRACKENFORD.";
             case "w4_altar": return "THE HOLLOW'S GATE, FAR TO THE NORTH. SOMEONE WILL BE WAITING.";
             case "w4_heart": return "IT IS OVER. FOR NOW. (ACT II / NEW GAME+ IS COMING.)";
@@ -169,6 +280,19 @@ public final class Quest {
             case "w1_graves": return "THE BARROWS, NORTH-EAST";
             case "w1_warden": return "ASHWOOD, NORTH-WEST";
             case "w1_kept": return s >= 1 ? "THE STANDING STONE, WEST OF BRACKENFORD" : "KEPT GROVE, WEST OF BRACKENFORD";
+            case "w2_reeve": return "THE WOODCUTTERS' CLEARING, WEST OF ELDEREMERE";
+            case "w2_druid": return s >= 2 ? "THE STANDING STONES IN THE OLD WOOD: ROWAN" : "THE OLD WOOD, FAR WEST";
+            case "w2_minster": return "THE SCRIPTORIUM, EAST OF ELDEREMERE";
+            case "w2_marsh": return "THE MARSH, SOUTH-EAST OF ELDEREMERE";
+            case "w2_baron": return "THE BARON'S HOLD, NORTH-EAST";
+            case "w2_fracture": return "THE EMBER GRATE IN THE FRACTURE, FAR SOUTH";
+            case "w3_fair": return s >= 1 ? "FEN'S PASTURE, SOUTH-WEST" : "THE HARVEST FAIR: EDDA'S STALL";
+            case "w3_wedding": return "THE WEDDING GREEN, WEST";
+            case "w3_warroad": return "THE WAR ROAD CAMP, EAST";
+            case "w3_plague": return "THE PLAGUE VILLAGE, SOUTH-EAST";
+            case "w3_fen": return "THE NAILED GATE OF FEN'S VILLAGE, NORTH";
+            case "w3_watcher": return "THE HATCHING HOLLOW, SOUTH";
+            case "w3_hollow": return "THE ASH-GATE IN THE HATCHING HOLLOW";
             case "w4_road": return "BRACKENFORD: NORTH ROAD, GRANARY CLOISTER, KEPT GROVE";
             case "w4_altar": return "THE DRY RIVER, SOUTH-EAST OF BRACKENFORD";
             case "w4_heart": return "THE HOLLOW'S GATE, FAR NORTH";
@@ -179,9 +303,23 @@ public final class Quest {
     // the counter shown in an objective's "%n"
     public static String progress(Quest q, String objective) {
         if (!objective.contains("%n")) return objective;
-        String counter = q.id.equals("w1_salt") ? "w1_salt_kills" : q.id.equals("w1_graves") ? "w1_graves_kills"
-                : q.id.equals("s1_bury") ? "s1_bury_tokens" : q.id.equals("w4_road") ? "w4_camps"
-                : q.id.equals("w4_steel") ? "w4_steel_kills" : q.id.equals("w4_fen") ? "w4_fen_stones" : "s1_names_read";
+        String counter;
+        switch (q.id) {
+            case "w1_salt": counter = "w1_salt_kills"; break;
+            case "w1_graves": counter = "w1_graves_kills"; break;
+            case "s1_bury": counter = "s1_bury_tokens"; break;
+            case "w2_druid": counter = "w2_druid_kills"; break;
+            case "s2_tax": counter = "s2_tax_kills"; break;
+            case "s2_boars": counter = "s2_boar_kills"; break;
+            case "w3_warroad": counter = "w3_road_kills"; break;
+            case "w3_plague": counter = "w3_plague_kills"; break;
+            case "s3_ribbon": counter = "s3_ribbon_kills"; break;
+            case "s3_fair": counter = "s3_fair_kills"; break;
+            case "w4_road": counter = "w4_camps"; break;
+            case "w4_steel": counter = "w4_steel_kills"; break;
+            case "w4_fen": counter = "w4_fen_stones"; break;
+            default: counter = "s1_names_read"; break;
+        }
         return objective.replace("%n", String.valueOf(StoryState.count(counter)));
     }
 }

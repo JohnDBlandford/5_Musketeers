@@ -17,6 +17,10 @@ import java.util.List;
 // blocked he is put on the nearest walkable one). Brackenford's tile is real; the others are estimated from the world-map picture,
 // so check them: stand on the spot you want and read the tile from the knight's position (pixels / 48), then edit the numbers.
 //   place(name, map, tileX, tileY, radiusInTiles, safe)   radius = how close counts as "in" the place (nearest centre wins)
+//
+// WORLD 4 CHANGES: World 4 (world4_map, a burnt copy of World 1) now has its own named places, so it can be discovered and
+// fast-travelled to like the other worlds. Every name must be different from every other world's (saves store places by
+// name), and StoryDirector.W4_PLACES lists the same names: walking into any of them unlocks World 4 on the world map.
 public final class NamedLocations {
     public static final int TILE_PX = 48; // 16px tiles x scale 3
 
@@ -40,8 +44,16 @@ public final class NamedLocations {
         }
 
         public String world() {
-            return map.contains("2") ? "WORLD 2" : (map.contains("3") ? "WORLD 3" : "WORLD 1");
+            return worldName(map);
         }
+    }
+
+    // "WORLD 1" .. "WORLD 4" for a map name
+    public static String worldName(String map) {
+        if (map.contains("4")) return "WORLD 4";
+        if (map.contains("3")) return "WORLD 3";
+        if (map.contains("2")) return "WORLD 2";
+        return "WORLD 1";
     }
 
     private static final List<Place> PLACES = new ArrayList<>();
@@ -75,6 +87,16 @@ public final class NamedLocations {
         place("Fen's Pasture", "world3_map", 25, 83, 12, false);
         place("Plague Village", "world3_map", 103, 85, 15, false);
         place("Hatching Hollow", "world3_map", 66, 104, 14, false);
+        // ---- World 4 ---- (world4_map.txt is World 1's map, so the same tiles; the Hollow's gate is open in the north)
+        place("Ashen Brackenford", "world4_map", 76, 87, 14, true); // the burnt town square (where you arrive): SAFE
+        place("Concord Siege Camp", "world4_map", 70, 51, 14, false); // Captain Vale's camp on the north road
+        place("The Last Grove", "world4_map", 19, 84, 12, false); // Old Maud's Kept, west
+        place("Chorus Cloister", "world4_map", 135, 85, 14, false); // Brother Ansel's Chorus, east
+        place("The Altar", "world4_map", 138, 123, 12, false); // the altar in the dry riverbed, south-east
+        place("Salted Fields", "world4_map", 71, 125, 24, false); // the old Barren Fields
+        place("Burnt Barrows", "world4_map", 135, 25, 14, false); // the burial mounds, north-east
+        place("Cinder Wood", "world4_map", 25, 43, 12, false); // the old Ashwood, north-west
+        place("The Hollow's Gate", "world4_map", 74, 12, 12, false); // Dabbah's Hollow, far north
     }
 
     // ---- no-encounter zones: tile rectangles {x1, y1, x2, y2}. Everything else
@@ -84,6 +106,7 @@ public final class NamedLocations {
         // Brackenford's plaza only: the buildings and the square around the knight's
         // start (x 69-91, y 76-93 in your map)
         SAFE_ZONES.put("world1", new int[][] { { 68, 77, 92, 94 } });
+        SAFE_ZONES.put("world4_map", new int[][] { { 68, 77, 92, 94 } }); // the same square, burnt
     }
 
     // true if this pixel position is inside a no-encounter zone

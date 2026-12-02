@@ -1,5 +1,6 @@
 package Item;
 
+import BattleSystem.Balance;
 import xp.XP;
 
 import java.util.*;
@@ -10,8 +11,12 @@ import java.util.*;
 // BALANCE CHANGES (search for "BALANCE:"): only the two growth numbers below (attack and defense, 0.03 -> 0.05).
 // Items now also gain XP from battles (PlayBattleScreen gives every equipped item a share of the battle's XP), so these
 // growth rates finally matter in play.
+// GEAR XP CHANGE: gear now levels EXACTLY like the knight: the same XP curve (Balance.xpToNextLevel, Medium Fast:
+// (L+1)^3 - L^3, so level 1 -> 2 needs 7 XP) and the same level cap (Balance.MAX_LEVEL). It was 100 x L^1.5 (100 XP for
+// level 2), so gear lagged far behind the knight. Gear gets the full battle XP (Balance.ITEM_XP_SHARE = 1.0) and the
+// quests' XP too (StoryDirector.complete), so equipped gear keeps pace with the knight.
 public final class ItemStats {
-    private static final int MAX_LVL = 100;
+    private static final int MAX_LVL = Balance.MAX_LEVEL;   // GEAR XP: the knight's cap (100)
 
     // a buff or ability can never be worth more than 6 times its base stat buff (its lvl one value)
     private static final double MAX_SCALE = 6.0;
@@ -25,10 +30,6 @@ public final class ItemStats {
             Item.ItemBuffs.DMG_REDUCTION, Item.ItemBuffs.PIERCING));
 
     private static final double EPSILON = 1e-9;
-
-    // XP formula needs to be level L to L + 1 is XP_BASE * L ^ XP_EXPONENT
-    private static final double XP_BASE  = 100.0;
-    private static final double XP_EXPO = 1.5;
 
     // growth rate formula -> scaled value = level 1 value * (1 + growth * (level - 1))
     // BALANCE: attack and defense growth 0.03 -> 0.05 (a level 30 sword now hits 2.45x its level 1 damage, was 1.87x)
@@ -101,8 +102,9 @@ public final class ItemStats {
     public long getXp() { return progress.getCurrXP(); }
 
     // xp needed to go from one lvl to the next
+    // GEAR XP: the knight's own curve (Balance.xpToNextLevel, Medium Fast). Was Math.round(100 * lvl^1.5).
     public static long xpRequiredToLeaveLvl(final int lvl) {
-        return Math.round(XP_BASE * Math.pow(lvl, XP_EXPO));
+        return Math.max(1, Balance.xpToNextLevel(lvl));   // never 0 (the XP class needs a positive number below the cap)
     }
 
     // gets the xp still needed to advance up one lvl
