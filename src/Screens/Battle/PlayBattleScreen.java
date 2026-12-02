@@ -7,6 +7,7 @@ import Engine.Key;
 import Engine.Screen;
 import Enchantment.EnchantEffects;
 import Item.Item;
+import Item.LootDrops;
 import Level.Player;
 import NPCs.Enemy;
 import NPCs.World1.Dabbah;
@@ -1457,9 +1458,10 @@ public class PlayBattleScreen extends Screen {
         goldSum += EnchantEffects.goldBonus(inventory, goldSum);   // ENCHANT: Looting on the equipped sword adds a share of the gold
         final int xp = xpSum, gold = goldSum;   // GLITCH: final copies, the lambdas below can only use final values
         // GLITCH: each enemy's "down" line is said once, whichever fell first
-        if (finalBoss != null) say("DABBAH COLLAPSES AND SINKS BACK INTO THE EARTH...", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));   // FINAL BOSS
-        if (finalBoss != null && PetState.unlockWorld(PetSpecies.DRAGON)) say("THE PET KEEPER HAS A NEW EGG: THE DRAGON EGG!", null);   // PETS
-        else if (!enemyFaintSaid) say(enemyName + " fainted!", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));
+        if (finalBoss != null) {   // FINAL BOSS
+            say("DABBAH COLLAPSES AND SINKS BACK INTO THE EARTH...", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));
+            if (PetState.unlockWorld(PetSpecies.DRAGON)) say("THE PET KEEPER HAS A NEW EGG: THE DRAGON EGG!", null);   // PETS
+        } else if (!enemyFaintSaid) say(enemyName + " fainted!", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));
         if (glitch != null && !glitchCollapseSaid) script.addLast(glitchStep("THE STATIC COLLAPSES.", null));
         say(playerName + " gained " + xp + " EXP!", () -> {
             int before = player.getLevel();
@@ -1488,6 +1490,14 @@ public class PlayBattleScreen extends Screen {
             }
         });
         if (gold > 0) say("FOUND " + Player.goldGain(gold) + " GOLD!", null);   // BALANCE: what addGold really pays (x GOLD_MULT)
+        // LOOT: a random sword, bow, shield or armor from this world's loot pool (always from a boss)
+        if (boss || finalBoss != null || rng.nextDouble() < LootDrops.DROP_CHANCE) {
+            LootDrops.Drop drop = LootDrops.roll(world.ordinal() + 1, rng);
+            if (drop != null) {
+                if (inventory.canAddItems(1)) say(enemyName + " DROPPED " + drop.name + "!", () -> inventory.addItem(drop.item));
+                else say(enemyName + " DROPPED " + drop.name + ", BUT YOUR PACK IS FULL.", null);
+            }
+        }
         // PASSIVE: SCAVENGER (bonus gold) and NAPS IN SPACE (a heal after the win)
         if (gold > 0 && PetState.has(PetSpecies.SOOT_KITTEN) && rng.nextFloat() < PetState.SCAVENGER_CHANCE) {
             int extra = Math.max(1, Math.round(gold * PetState.SCAVENGER_SHARE));

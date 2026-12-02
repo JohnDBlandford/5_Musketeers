@@ -6,6 +6,11 @@ import EnhancedMapTiles.Sign;
 import GameObject.Door;
 import GameObject.Portal;
 import Level.EnhancedMapTile;
+import Level.NPC;
+import Story.NPCArt.Look;
+import Story.StoryDirector;
+import Story.StoryNPC;
+import Story.StoryState;
 import Level.Map;
 import Level.Trigger;
 import Scripts.World1.*;
@@ -16,13 +21,37 @@ import Utils.Point;
 
 // World 4: a copy of World 1 (world4_map.txt is identical to world1_map.txt).
 // Differences from World1Map:
-//  - no NPCs (loadNPCs is not overridden, so Map's default empty list is used)
+//  - STORY: the World 4 story characters and objects (loadNPCs)
 //  - World4Tileset makes the top center (the Dabbah's Hollow gate, tiles x 72-77, y 5-8) walkable
 // Because the map name contains "world4", Balance/BattleWorld/ChestWorlds treat the whole map as World 4.
 public class World4Map extends Map {
     public World4Map() {
         super("world4_map.txt", new World4Tileset());
         this.playerStartPosition = getMapTile(76, 87).getLocation(); // Brackenford plaza
+    }
+
+    // STORY: the World 4 story characters and objects (the story itself is in StoryDirector, WORLD 4)
+    //   new StoryNPC(id, storyId, look, map, tileX, tileY, visibleWhen)
+    @Override
+    public ArrayList<NPC> loadNPCs() {
+        ArrayList<NPC> storyNPCs = new ArrayList<>();
+        // Brackenford square: Elsa of the Kept starts THE LAST ROAD
+        storyNPCs.add(new StoryNPC(401, "w4_elsa", Look.ELSA, this, 78, 86, null));
+        // the three camps (each leaves for the Hollow's gate if its faction trusts you most)
+        storyNPCs.add(new StoryNPC(402, "w4_vale", Look.VALE, this, 70, 51, () -> !StoryDirector.w4AtGate(StoryState.CONCORD)));
+        storyNPCs.add(new StoryNPC(403, "w4_ansel", Look.ANSEL, this, 124, 83, () -> !StoryDirector.w4AtGate(StoryState.CHORUS)));
+        storyNPCs.add(new StoryNPC(404, "w4_maud", Look.MAUD, this, 22, 83, () -> !StoryDirector.w4AtGate(StoryState.KEPT)));
+        // the altar in the Dry River
+        storyNPCs.add(new StoryNPC(405, "w4_altar", Look.STONE, this, 133, 115, null));
+        // the Kept's three hidden stones (WHAT FEN SAW): Barren Fields, Barrows, Granary Cloister
+        storyNPCs.add(new StoryNPC(406, "w4_stone1", Look.CACHE, this, 78, 121, () -> StoryDirector.w4StoneShows(1)));
+        storyNPCs.add(new StoryNPC(407, "w4_stone2", Look.CACHE, this, 137, 34, () -> StoryDirector.w4StoneShows(2)));
+        storyNPCs.add(new StoryNPC(408, "w4_stone3", Look.CACHE, this, 126, 79, () -> StoryDirector.w4StoneShows(3)));
+        // the Hollow's gate: the leader of the faction that trusts you most (THE CONVERGENCE)
+        storyNPCs.add(new StoryNPC(409, "w4_gate", Look.VALE, this, 74, 10, () -> StoryDirector.w4AtGate(StoryState.CONCORD)));
+        storyNPCs.add(new StoryNPC(410, "w4_gate", Look.ANSEL, this, 75, 10, () -> StoryDirector.w4AtGate(StoryState.CHORUS)));
+        storyNPCs.add(new StoryNPC(411, "w4_gate", Look.MAUD, this, 76, 10, () -> StoryDirector.w4AtGate(StoryState.KEPT)));
+        return storyNPCs;
     }
 
     @Override

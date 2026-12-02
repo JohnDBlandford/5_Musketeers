@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-// STORY: World 1's story. Every conversation, every choice and what it changes, every quest step, the tablet pieces, and
+// STORY: World 1's story, and World 4's (see WORLD 4 near the end). Every conversation, every choice and what it changes, every quest step, the tablet pieces, and
 // the little notices at the top of the screen ("NEW QUEST", "+1 KEPT GROVE", "TABLET PIECE 3/6").
 //
 // PlayLevelScreen owns one and calls it:
@@ -188,8 +188,10 @@ public final class StoryDirector {
 
     // gives an item by its class name (the item packages differ, so each likely one is tried)
     private void item(String simpleName, String shownName) {
-        String[] pkgs = { "Item.Sword.World1.", "Item.Sword.", "Item.Shield.World1.", "Item.Shield.", "Item.RangedWeapon.World1.",
-                "Item.RangedWeapon.", "Item.Armor.World1.", "Item.Armor." };
+        String[] pkgs = { "Item.Sword.World1.", "Item.Sword.World2.", "Item.Sword.World3.", "Item.Sword.World4.", "Item.Sword.",
+                "Item.Shield.World1.", "Item.Shield.World2.", "Item.Shield.World3.", "Item.Shield.World4.", "Item.Shield.",
+                "Item.RangedWeapon.World1.", "Item.RangedWeapon.World2.", "Item.RangedWeapon.World3.", "Item.RangedWeapon.World4.",
+                "Item.RangedWeapon.", "Item.Armor.World1.", "Item.Armor.World2.", "Item.Armor.World3.", "Item.Armor.World4.", "Item.Armor." };
         for (String p : pkgs) {
             try {
                 Item it = Class.forName(p + simpleName).asSubclass(Item.class)
@@ -243,6 +245,12 @@ public final class StoryDirector {
         }
     }
 
+    // a battle was won on a map (World 4 counts its kills by map; PlayLevelScreen passes currentMapName)
+    public void onVictory(String enemy, String place, String map) {
+        onVictory(enemy, place);
+        w4OnVictory(map);
+    }
+
     // a battle was won. enemy = its name, place = the named place it was fought in (or null)
     public void onVictory(String enemy, String place) {
         String e = enemy == null ? "" : enemy.toUpperCase();
@@ -274,6 +282,7 @@ public final class StoryDirector {
     // a fight the story started has ended
     public void onStoryBattleEnd(String tag, boolean won) {
         if (tag == null) return;
+        if (tag.startsWith("w4_")) { w4OnBattleEnd(tag, won); return; }   // STORY: World 4
         if (tag.equals("w1_seed_cellar")) {
             if (!won) return;
             StoryState.setStage("w1_seed", 2);
@@ -298,6 +307,7 @@ public final class StoryDirector {
     // the marker over a story character: '!' (has a new quest) or '?' (part of a quest you are on) followed by that quest's
     // id, e.g. "!w1_ration". StoryNPC colours it RED for a main quest and BLUE for a side quest. null = no marker.
     static String markerFor(String id) {
+        if (id.startsWith("w4_")) return w4Marker(id);   // STORY: World 4
         switch (id) {
             case "wren": return !StoryState.started("w1_ration") ? "!w1_ration" : StoryState.at("w1_ration", 1) ? "?w1_ration" : null;
             case "hester": return StoryState.at("w1_ration", 0) ? "?w1_ration" : StoryState.at("w1_seed", 2) ? "?w1_seed" : null;
@@ -323,6 +333,7 @@ public final class StoryDirector {
 
     public void openStoryDialogue(String id) {
         Dialogue d;
+        if (id.startsWith("w4_")) { show(w4Open(id)); return; }   // STORY: World 4
         switch (id) {
             case "wren": d = wren(); break;
             case "hester": d = hester(); break;
@@ -739,5 +750,325 @@ public final class StoryDirector {
                     .run(() -> piece(1, 4));
         }
         return d.narrate("THE BOX IS EMPTY. THE CARVED EYE IS STILL OPEN.");
+    }
+
+    // ================================================================= WORLD 4: THE RECKONING
+    // World 4 is World 1's map again (World4Map), burnt, with Dabbah's Hollow open in the north. The characters stand on
+    // the map in World4Map.loadNPCs (ids 401+, story ids starting "w4_").
+    //   THE LAST ROAD (main)      Elsa in the square: hear out the three camps (Vale north, Ansel east, Maud west)
+    //   STEEL FOR THE BEAST       Captain Vale (Concord): win 5 fights in World 4, come back             -> +2 CONCORD
+    //   THE OFFERING              Brother Ansel (Hollow Chorus): carry the seed-grain to the Dry River altar
+    //   WHAT FEN SAW              Old Maud (Kept Grove): read 3 hidden stones, come back                  -> +2 KEPT, Fen's story
+    //   THE ALTAR (main)          STOP THE RITE (a fight: +1 CONCORD +1 KEPT -2 CHORUS) or LET IT FINISH (+2 CHORUS -1 -1)
+    //   THE CONVERGENCE (main)    the faction that trusts you most waits at the Hollow's gate with a legendary gift, then Dabbah
+    // TABLET "THE RECKONING" (World 4): piece 0 THE LAST ROAD, 1 STEEL FOR THE BEAST, 2 THE ALTAR, 3 WHAT FEN SAW,
+    //   4 the Hollow's gate, and the KEYSTONE from Dabbah.
+
+    // the faction that trusts the knight most (ties: the Kept, then the Concord, then the Chorus)
+    public static int w4Leader() {
+        int best = StoryState.KEPT;
+        for (int f : new int[]{ StoryState.CONCORD, StoryState.CHORUS })
+            if (StoryState.standing(f) > StoryState.standing(best)) best = f;
+        return best;
+    }
+
+    public static boolean w4AtGate(int faction) { return StoryState.active("w4_heart") && w4Leader() == faction; }
+
+    public static boolean w4StoneShows(int n) { return StoryState.at("w4_fen", 0) && !StoryState.flag("w4_stone" + n); }
+
+    // ================================================================= quest markers
+
+    private static String w4Marker(String id) {
+        switch (id) {
+            case "w4_elsa": return !StoryState.started("w4_road") ? "!w4_road" : null;
+            case "w4_vale":
+                if (!StoryState.started("w4_steel")) return "!w4_steel";
+                if (StoryState.at("w4_steel", 1)) return "?w4_steel";
+                return null;
+            case "w4_ansel":
+                if (!StoryState.started("w4_offering") && !StoryState.done("w4_altar")) return "!w4_offering";
+                return null;
+            case "w4_maud":
+                if (!StoryState.started("w4_fen")) return "!w4_fen";
+                if (StoryState.at("w4_fen", 1)) return "?w4_fen";
+                return null;
+            case "w4_altar":
+                if (StoryState.active("w4_altar")) return "?w4_altar";
+                if (StoryState.at("w4_offering", 0)) return "?w4_offering";
+                return null;
+            case "w4_stone1": case "w4_stone2": case "w4_stone3": return "?w4_fen";
+            case "w4_gate": return StoryState.active("w4_heart") ? "?w4_heart" : null;
+            default: return null;
+        }
+    }
+
+    // ================================================================= events
+
+    // a won fight. map = the map it was fought on
+    private void w4OnVictory(String map) {
+        if (map == null || !map.toLowerCase().contains("world4")) return;
+        if (StoryState.at("w4_steel", 0)) {
+            int n = StoryState.add("w4_steel_kills", 1);
+            if (n >= 5) stage("w4_steel", 1);
+            else toast("CONCORD SIEGE LINE: " + n + "/5", new Color(220, 214, 196));
+        }
+    }
+
+    // a fight this story started has ended
+    private void w4OnBattleEnd(String tag, boolean won) {
+        if (tag.equals("w4_altar_fight") && won) {
+            show(narration()
+                    .narrate("THE LAST ZEALOT FALLS ACROSS THE ALTAR. THE CHANT STOPS. FAR TO THE NORTH, SOMETHING HUGE TURNS AWAY.")
+                    .run(this::w4AltarDone));
+        }
+        if (tag.equals("w4_dabbah")) {
+            if (won) {
+                StoryState.set("w4_dabbah_beaten");
+                complete("w4_heart");
+                piece(4, StoryState.KEYSTONE);   // TABLET: Dabbah's keystone (a whole tablet opens when this text closes)
+                show(narration()
+                        .narrate("THE HOLLOW IS SILENT. FOR THE FIRST TIME IN GENERATIONS, NOTHING IS COUNTING.")
+                        .narrate(StoryState.flag("w4_fen_known")
+                                ? "SOMEWHERE IN THE DARK, A VERY OLD VOICE SAYS ONE WORD: FEN."
+                                : "THE JUDGE IS GONE. NOBODY WILL EVER KNOW WHAT IT WOULD HAVE SAID.")
+                        .narrate("BUT ABOVE THE CLOUDS, THE GODS WHO SENT IT ARE STILL WATCHING."));
+            } else toast("THE JUDGE IS STILL WAITING. RETURN TO THE GATE WHEN YOU ARE READY.", new Color(240, 110, 100));
+        }
+    }
+
+    // ================================================================= conversations
+
+    private Dialogue w4Open(String id) {
+        switch (id) {
+            case "w4_elsa": return w4Elsa();
+            case "w4_vale": return w4Vale();
+            case "w4_ansel": return w4Ansel();
+            case "w4_maud": return w4Maud();
+            case "w4_altar": return w4Altar();
+            case "w4_stone1": return w4Stone(1);
+            case "w4_stone2": return w4Stone(2);
+            case "w4_stone3": return w4Stone(3);
+            case "w4_gate": return w4Gate();
+            default: return narration().narrate("...");
+        }
+    }
+
+    // a camp has been heard out (THE LAST ROAD counts three)
+    private void w4Heard(String camp) {
+        if (StoryState.flag("w4_heard_" + camp)) return;
+        StoryState.set("w4_heard_" + camp);
+        if (StoryState.active("w4_road")) w4CountCamps();
+    }
+
+    private void w4CountCamps() {
+        int n = 0;
+        for (String c : new String[]{ "vale", "ansel", "maud" }) if (StoryState.flag("w4_heard_" + c)) n++;
+        StoryState.add("w4_camps", n - StoryState.count("w4_camps"));
+        if (n >= 3) {
+            complete("w4_road");
+            gold(300);
+            piece(4, 0);   // TABLET: Elsa's piece
+            start("w4_altar");
+        } else toast("CAMPS HEARD " + n + "/3", new Color(220, 214, 196));
+    }
+
+    // ---- Elsa of the Kept, in the square (THE LAST ROAD)
+    private Dialogue w4Elsa() {
+        Dialogue t = talk("ELSA", Look.ELSA);
+        if (!StoryState.started("w4_road")) {
+            return t.say("Knight. You came back. Most people who go into the past don't.")
+                    .say("Look north. The Hollow has opened. You can feel it counting from here.")
+                    .say("Everyone has come for the end. The Concord camps on the north road, the Chorus in the Granary Cloister, the Kept in the grove.")
+                    .say("Each of them wants you. Hear them all before you choose who walks beside you.")
+                    .choose("I'LL HEAR THEM OUT", () -> { start("w4_road"); w4CountCamps(); },
+                            b -> b.say("Vale is north, Ansel is east, Maud is west. Mind what they ask of you."))
+                    .choose("NOT NOW", null, b -> b.say("The Hollow will wait. It is very good at waiting."));
+        }
+        if (StoryState.active("w4_road")) return t.say("Vale to the north, Ansel to the east, Maud to the west. Hear them all.");
+        if (StoryState.active("w4_altar")) return t.say("The Chorus has gone to the old altar in the Dry River. Something is wrong there. Go.");
+        if (StoryState.active("w4_heart")) return t.say("Whoever trusts you most is waiting at the Hollow's gate. Far north. Go, knight.");
+        if (StoryState.flag("w4_dabbah_beaten")) return t.say("It's quiet. I don't trust quiet.");
+        return t.say("The ash is warm today. That's never a good sign.");
+    }
+
+    // ---- Captain Vale of the Concord (STEEL FOR THE BEAST)
+    private Dialogue w4Vale() {
+        Dialogue t = talk("CAPTAIN VALE", Look.VALE);
+        int c = StoryState.standing(StoryState.CONCORD);
+        if (!StoryState.started("w4_steel")) {
+            t.run(() -> w4Heard("vale"))
+                    .say(c >= 2 ? "The knight who helped me fill the ranks! The Concord never forgets a friend."
+                            : c <= -2 ? "You. The one who emptied my ranks with whispers. ...We need every sword. Even yours."
+                            : "A knight. Good. The Concord marches on the Hollow at dawn.")
+                    .say("Our siege line can't move while the Hollow's beasts roam the roads. Thin them out.")
+                    .choose("I'LL CLEAR THE ROAD", () -> start("w4_steel"), b -> b.say("Five of them. Then come back and we'll talk about who leads the charge."))
+                    .choose("NOT NOW", null, b -> b.say("The Beast won't wait for you, knight."));
+            return t;
+        }
+        if (StoryState.at("w4_steel", 0)) return t.say("Still " + Math.max(0, 5 - StoryState.count("w4_steel_kills")) + " beasts on the road, by my count.");
+        if (StoryState.at("w4_steel", 1)) {
+            return t.say("The road is clear. The men are singing for the first time in a month.")
+                    .say("Take this. Forged for the Beast-slayers. You've earned it more than most of them.")
+                    .run(() -> { complete("w4_steel"); piece(4, 1); standing(StoryState.CONCORD, 2); choice("CLEARED THE ROAD FOR THE CONCORD SIEGE");
+                        item("CrusadersLongsword", "CRUSADER'S LONGSWORD"); gold(250); });
+        }
+        if (StoryState.flag("w4_rite_finished")) return t.say("You let them finish their prayer. I hope it was worth it.");
+        return t.say(c >= 3 ? "When we march, knight, you ride at the front." : "Steel ends this. Nothing else ever has.");
+    }
+
+    // ---- Brother Ansel of the Hollow Chorus (THE OFFERING)
+    private Dialogue w4Ansel() {
+        Dialogue t = talk("BROTHER ANSEL", Look.ANSEL);
+        int h = StoryState.standing(StoryState.CHORUS);
+        if (!StoryState.started("w4_offering") && !StoryState.done("w4_altar")) {
+            t.run(() -> w4Heard("ansel"))
+                    .say(h >= 2 ? "Brother knight. The Chorus kept a place for you, as I promised." : h <= -2 ? "The thief returns. The Chorus forgives. Once."
+                            : "The last winter has come, knight. We were right. We were always right.")
+                    .say("This is the last of the seed. The Chorus gives it back to the earth, at the altar in the Dry River, where the Beast drank.")
+                    .say("Carry it for us. A knight's hands are steadier than ours tonight.")
+                    .choose("I'LL CARRY IT", () -> start("w4_offering"), b -> b.narrate("HE GIVES YOU A SMALL, HEAVY SACK. IT SMELLS OF DUST AND SUMMER."))
+                    .choose("NOT NOW", null, b -> b.say("The altar will wait. The Beast, perhaps not."));
+            return t;
+        }
+        if (!StoryState.flag("w4_heard_ansel")) t.run(() -> w4Heard("ansel"));
+        if (StoryState.at("w4_offering", 0)) return t.say("The altar is in the Dry River, south-east. Go gently.");
+        if (StoryState.flag("w4_rite_finished")) return t.say("The rite was sung. The judge heard. Whatever comes now is deserved.");
+        if (StoryState.flag("w4_rite_stopped")) return t.say("You struck down the faithful at the altar. The Chorus will sing about that, too.");
+        return t.say("Everything is deserved, knight. Even you.");
+    }
+
+    // ---- Old Maud of the Kept (WHAT FEN SAW)
+    private Dialogue w4Maud() {
+        Dialogue t = talk("OLD MAUD", Look.MAUD);
+        if (!StoryState.started("w4_fen")) {
+            t.run(() -> w4Heard("maud"))
+                    .say(StoryState.flag("w1_sworn") ? "You swore to remember, knight. Now I'll ask you to." : "You came back from the past. Then you saw it. Good.")
+                    .say("There was a boy called Fen. The only one who was ever kind to it. The village killed him for it.")
+                    .say("We cut the true story into three stones and hid them far apart, so no one could burn all of it.")
+                    .say("Read them. If you face the judge knowing what it lost, maybe you can SPEAK to it.")
+                    .choose("I'LL FIND THEM", () -> start("w4_fen"), b -> b.say("The Barren Fields. The Barrows. And the last under the Chorus's own cloister."))
+                    .choose("NOT NOW", null, b -> b.say("They've waited a long time. They'll wait a little longer."));
+            return t;
+        }
+        if (!StoryState.flag("w4_heard_maud")) t.run(() -> w4Heard("maud"));
+        if (StoryState.at("w4_fen", 0)) return t.say("Three stones. Fields, Barrows, Cloister. " + StoryState.count("w4_fen_stones") + " read so far.");
+        if (StoryState.at("w4_fen", 1)) {
+            return t.say("You've read them. All of it.")
+                    .say("Then you know more than the Concord, more than the Chorus. You know what the judge was before it judged.")
+                    .say("Take this. It belonged to one of the men who threw stones that day. He wore it for the rest of his life.")
+                    .run(() -> { complete("w4_fen"); piece(4, 3); StoryState.set("w4_fen_known"); standing(StoryState.KEPT, 2);
+                        choice("READ THE TRUE STORY OF FEN"); item("MarkedReckonersRaiment", "MARKED RECKONER'S RAIMENT"); gold(250); });
+        }
+        if (StoryState.flag("w4_fen_known")) return t.say("Remember him, knight. When it asks you its question, remember him.");
+        return t.say("The Grove is quiet. The Kept are listening.");
+    }
+
+    // ---- the Kept's hidden stones (WHAT FEN SAW)
+    private static final String[] W4_FEN = {
+            "",
+            "FEN, A SHEPHERD'S BOY, LEFT BREAD ON A FLAT ROCK EVERY EVENING. EVERY MORNING IT WAS GONE. HE NEVER TOLD ANYONE WHY HE SMILED.",
+            "THE VILLAGE SAW THE BEAST AT THE ROCK. THEY SAW THE BOY BESIDE IT. THEY DID NOT SEE THAT HE WAS SMILING, OR THAT IT WAS EATING FROM HIS HAND.",
+            "FEN STOOD BETWEEN THE TORCHES AND THE BEAST. THE STONE THAT KILLED HIM WAS THROWN BY A MAN WHO LOVED HIM. THE BEAST WATCHED IT ALL. IT COUNTED." };
+
+    private Dialogue w4Stone(int n) {
+        Dialogue t = narration();
+        if (!w4StoneShows(n)) return t.narrate("A STONE BOX CARVED WITH AN OPEN EYE. EMPTY.");
+        return t.narrate("A STONE BOX CARVED WITH AN OPEN EYE. INSIDE, A CARVING, AND WORDS CUT BENEATH IT:")
+                .narrateThen(W4_FEN[n], () -> {
+                    StoryState.set("w4_stone" + n);
+                    int read = StoryState.add("w4_fen_stones", 1);
+                    if (read >= 3) stage("w4_fen", 1);
+                    else toast("KEPT STONES READ " + read + "/3", new Color(220, 214, 196));
+                });
+    }
+
+    // ---- the altar in the Dry River (THE OFFERING / THE ALTAR)
+    private Dialogue w4Altar() {
+        Dialogue t = narration();
+        if (StoryState.active("w4_altar")) {
+            if (StoryState.at("w4_offering", 0)) t.narrate("YOU SET THE CHORUS'S SEED-GRAIN ON THE ALTAR.");
+            return t.narrate("THE ZEALOTS AT THE ALTAR ARE NOT PRAYING. THEY ARE CHANTING NAMES: STREETS, WELLS, HOUSES. BRACKENFORD'S.")
+                    .narrate("THE GROUND ANSWERS. FAR TO THE NORTH, SOMETHING HUGE TURNS ITS HEAD TOWARD THE TOWN.")
+                    .as("A ZEALOT", null).say("It is owed, knight. Let it come and take what it is owed.")
+                    .as("", null).narrate("WHAT DO YOU DO?")
+                    .choose("STOP THE RITE", () -> {
+                                StoryState.set("w4_rite_stopped");
+                                choice("STOPPED THE CHORUS'S RITE AT THE ALTAR");
+                                fight(w4Zealot(), false, "w4_altar_fight");
+                            },
+                            b -> b.as("A ZEALOT", null).say("Then you are the first of the debt."))
+                    .choose("LET IT FINISH", () -> {
+                                StoryState.set("w4_rite_finished");
+                                choice("LET THE CHORUS FINISH THEIR RITE");
+                            },
+                            b -> b.narrate("THE CHANT RISES AND BREAKS. THE GROUND GOES STILL.")
+                                    .narrate("IN THE NORTH, THE HOLLOW'S GATE BEGINS TO GLOW.")
+                                    .run(this::w4AltarDone))
+                    .choose("NOT YET", null, b -> b.narrate("YOU STEP BACK. THE CHANT GOES ON."));
+        }
+        if (StoryState.at("w4_offering", 0))
+            return t.narrate("AN OLD FLAT STONE WHERE THE RIVER USED TO BEND. THE CHORUS HAS NOT GATHERED HERE YET.")
+                    .narrate("(HEAR OUT ALL THREE CAMPS FIRST: THE LAST ROAD.)");
+        if (StoryState.flag("w4_rite_finished")) return t.narrate("THE GRAIN IS GONE FROM THE ALTAR. THE STONE IS WARM.");
+        if (StoryState.flag("w4_rite_stopped")) return t.narrate("SCATTERED GRAIN AND DARK STAINS. NOBODY HAS COME BACK FOR EITHER.");
+        return t.narrate("AN OLD FLAT STONE WHERE THE RIVER USED TO BEND. THE BEAST DRANK HERE, ONCE.");
+    }
+
+    // the altar is settled, whichever way: standing, the offering, then THE CONVERGENCE
+    private void w4AltarDone() {
+        if (StoryState.flag("w4_rite_finished")) {
+            standing(StoryState.CHORUS, 2);
+            standing(StoryState.CONCORD, -1);
+            standing(StoryState.KEPT, -1);
+        } else {
+            standing(StoryState.CONCORD, 1);
+            standing(StoryState.KEPT, 1);
+            standing(StoryState.CHORUS, -2);
+        }
+        if (StoryState.active("w4_offering")) { complete("w4_offering"); if (StoryState.flag("w4_rite_finished")) gold(250); }
+        complete("w4_altar");
+        piece(4, 2);   // TABLET: found under the altar stone
+        start("w4_heart");
+    }
+
+    // a Hollow Chorus Zealot at the knight's level, in World 4's band
+    private Enemy w4Zealot() {
+        Enemy z = new NPCs.World1.HollowChorusZealot(0, new Utils.Point(0, 0));
+        int lvl = Balance.spawnLevel(4, Balance.Archetype.ELITE, host.getStoryPlayer().getLevel(), rng);
+        return Balance.scale(z, Balance.Archetype.ELITE, lvl);
+    }
+
+    // ---- the leader at the Hollow's gate (THE CONVERGENCE)
+    private Dialogue w4Gate() {
+        int f = w4Leader();
+        String who = f == StoryState.CONCORD ? "CAPTAIN VALE" : f == StoryState.CHORUS ? "BROTHER ANSEL" : "OLD MAUD";
+        Look look = f == StoryState.CONCORD ? Look.VALE : f == StoryState.CHORUS ? Look.ANSEL : Look.MAUD;
+        Dialogue t = talk(who, look);
+        if (StoryState.at("w4_heart", 0)) {
+            if (f == StoryState.CONCORD)
+                t.say("Every banner the Concord has left is behind you, knight. Every one.")
+                        .say("Two hundred years of crusades and none of us ever stood this close. Take this. Finish it.")
+                        .run(() -> item("DabbahsJudgment", "DABBAH'S JUDGMENT"));
+            else if (f == StoryState.CHORUS)
+                t.say("The Chorus has sung you to this gate, brother. Whatever happens beyond it is deserved.")
+                        .say("Wear this. If the judge must strike, let it strike something worthy.")
+                        .run(() -> item("DabbahsJudgmentAegisPlate", "DABBAH'S JUDGMENT AEGIS PLATE"));
+            else
+                t.say("The Kept don't fight, knight. We remember. So remember for us, in there.")
+                        .say("This was carried by the last witness of the compact. It has waited a long time for a hand.")
+                        .run(() -> item("WitnesssRequiem", "WITNESS'S REQUIEM"));
+            if (StoryState.flag("w4_fen_known"))
+                t.say("And knight... you carry Fen's story. It has never heard it told by anyone but itself.")
+                        .run(() -> StoryState.set("w4_speak"));
+            t.narrate("SET INTO THE GATE'S ARCH IS A PIECE OF CARVED STONE. IT COMES AWAY IN YOUR HAND.")
+                    .run(() -> { piece(4, 4); stage("w4_heart", 1); });   // TABLET: the gate's piece
+        }
+        if (StoryState.at("w4_heart", 1) || StoryState.at("w4_heart", 0)) {
+            t.say("The Hollow is open. Are you ready?")
+                    .choose("ENTER THE HOLLOW", () -> fight(new NPCs.World1.Dabbah(0, new Utils.Point(0, 0)), true, "w4_dabbah"),
+                            b -> b.narrate("THE GATE CLOSES BEHIND YOU. THE COUNTING STOPS. SOMETHING ENORMOUS RISES OUT OF THE EARTH."))
+                    .choose("NOT YET", null, b -> b.say("It will wait. It is very good at waiting."));
+        }
+        return t;
     }
 }

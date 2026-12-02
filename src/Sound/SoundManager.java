@@ -54,15 +54,21 @@ public class SoundManager {
         if (state == PlayLevelScreenState.BATTLE) { //In a Battle
             changeVolume(3f);
             playMusic(Sound.BATTLE_MUSIC);
-        }else if(map == "guild_hall_map"){ //Inside Guild Hall
+        }else if("guild_hall_map".equals(map)){ //Inside Guild Hall
             changeVolume(-10f); //Lowers volume when inside
             playMusic(Sound.WORLD1_MUSIC);
-        } else if (map == "world1") {      //World 1
+        } else if ("world1".equals(map)) {      //World 1
             changeVolume(3f);
             playMusic(Sound.WORLD1_MUSIC);
-        } else if (map == "world2_map") {  //World 2
+        } else if ("world2_map".equals(map)) {  //World 2
             changeVolume(3f);
             playMusic(Sound.WORLD2_MUSIC);
+        } else if ("world3_map".equals(map)) {  //World 3
+            changeVolume(3f);
+            playMusic(Sound.WORLD3_MUSIC);
+        } else if ("world4_map".equals(map)) {  //World 4
+            changeVolume(3f);
+            playMusic(Sound.WORLD4_MUSIC);
         } else {
             stopMusic();
         }

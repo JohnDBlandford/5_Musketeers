@@ -93,6 +93,39 @@ public final class Quest {
                 "READ THE NAMES ON THE WALL (%n/6)."));
     }
 
+    // ---------------------------------------------------------------- World 4: the Reckoning (see World4Story.java)
+    static {
+        // main
+        add(new Quest("w4_road", 4, true, -1, "THE LAST ROAD", "ELSA", "BRACKENFORD",
+                "The Hollow has opened in the north. All three factions have come to Brackenford for the end, and each of them wants the knight.",
+                "300 GOLD",
+                "HEAR OUT THE THREE CAMPS: VALE (NORTH), ANSEL (EAST), MAUD (WEST) (%n/3)."));
+        add(new Quest("w4_altar", 4, true, -1, "THE ALTAR", "ELSA", "DRY RIVER",
+                "The Hollow Chorus has gathered at the old altar in the Dry River, where the Beast once drank. Something is wrong there.",
+                "DEPENDS ON YOUR CHOICE",
+                "GO TO THE ALTAR IN THE DRY RIVER, SOUTH-EAST."));
+        add(new Quest("w4_heart", 4, true, -1, "THE CONVERGENCE", "THE FACTION THAT TRUSTS YOU MOST", "DABBAH'S HOLLOW",
+                "Whoever trusts you most waits at the Hollow's gate. Beyond it, the judge that has counted Brackenford's debts for generations.",
+                "A LEGENDARY GIFT",
+                "GO TO THE HOLLOW'S GATE, FAR NORTH. SPEAK TO WHO WAITS THERE.",
+                "FACE DABBAH."));
+        // side
+        add(new Quest("w4_steel", 4, false, CONCORDQ(), "STEEL FOR THE BEAST", "CAPTAIN VALE", "THE NORTH ROAD",
+                "The Concord siege line cannot move while the Hollow's beasts roam the roads. Captain Vale wants them thinned out.",
+                "CRUSADER'S LONGSWORD, 250 GOLD",
+                "DEFEAT ENEMIES IN WORLD 4 (%n/5).",
+                "RETURN TO CAPTAIN VALE ON THE NORTH ROAD."));
+        add(new Quest("w4_offering", 4, false, CHORUSQ(), "THE OFFERING", "BROTHER ANSEL", "GRANARY CLOISTER",
+                "The last of the Chorus's seed, to be given back to the earth at the altar in the Dry River.",
+                "DEPENDS ON YOUR CHOICE",
+                "CARRY THE SEED-GRAIN TO THE ALTAR IN THE DRY RIVER."));
+        add(new Quest("w4_fen", 4, false, KEPTQ(), "WHAT FEN SAW", "OLD MAUD", "KEPT GROVE",
+                "The Kept cut the true story of Fen, the boy who was kind to the Beast, into three stones and hid them far apart.",
+                "MARKED RECKONER'S RAIMENT, 250 GOLD",
+                "READ THE KEPT'S STONES: FIELDS, BARROWS, CLOISTER (%n/3).",
+                "RETURN TO OLD MAUD AT KEPT GROVE."));
+    }
+
     private static int CONCORDQ() { return StoryState.CONCORD; }
     private static int CHORUSQ() { return StoryState.CHORUS; }
     private static int KEPTQ() { return StoryState.KEPT; }
@@ -117,6 +150,9 @@ public final class Quest {
             case "w1_graves": return "ASHWOOD, FAR TO THE NORTH-WEST, ACROSS THE VALLEY.";
             case "w1_warden": return "OLD MAUD AT KEPT GROVE, WEST OF BRACKENFORD ALONG THE WEST ROAD.";
             case "w1_kept": return "WORLD 2: THE PAST. ELDEREMERE.";
+            case "w4_road": return "THE ALTAR IN THE DRY RIVER, SOUTH-EAST OF BRACKENFORD.";
+            case "w4_altar": return "THE HOLLOW'S GATE, FAR TO THE NORTH. SOMEONE WILL BE WAITING.";
+            case "w4_heart": return "IT IS OVER. FOR NOW. (ACT II / NEW GAME+ IS COMING.)";
             default: return null;
         }
     }
@@ -133,6 +169,9 @@ public final class Quest {
             case "w1_graves": return "THE BARROWS, NORTH-EAST";
             case "w1_warden": return "ASHWOOD, NORTH-WEST";
             case "w1_kept": return s >= 1 ? "THE STANDING STONE, WEST OF BRACKENFORD" : "KEPT GROVE, WEST OF BRACKENFORD";
+            case "w4_road": return "BRACKENFORD: NORTH ROAD, GRANARY CLOISTER, KEPT GROVE";
+            case "w4_altar": return "THE DRY RIVER, SOUTH-EAST OF BRACKENFORD";
+            case "w4_heart": return "THE HOLLOW'S GATE, FAR NORTH";
             default: return null;
         }
     }
@@ -141,7 +180,8 @@ public final class Quest {
     public static String progress(Quest q, String objective) {
         if (!objective.contains("%n")) return objective;
         String counter = q.id.equals("w1_salt") ? "w1_salt_kills" : q.id.equals("w1_graves") ? "w1_graves_kills"
-                : q.id.equals("s1_bury") ? "s1_bury_tokens" : "s1_names_read";
+                : q.id.equals("s1_bury") ? "s1_bury_tokens" : q.id.equals("w4_road") ? "w4_camps"
+                : q.id.equals("w4_steel") ? "w4_steel_kills" : q.id.equals("w4_fen") ? "w4_fen_stones" : "s1_names_read";
         return objective.replace("%n", String.valueOf(StoryState.count(counter)));
     }
 }

@@ -2,6 +2,7 @@ package Screens;
 
 import Engine.*;
 import Game.GameState;
+import Game.PlayTest;
 import Game.ScreenCoordinator;
 
 import java.awt.*;
@@ -24,7 +25,8 @@ public class MenuScreen extends Screen {
     private static final String TITLE = "DABBAH";
     private static final String TITLE_BOTTOM = "RISES";
     private static final String FOOTER = "V0.910  (C)2026 THE 5 MUSKETEERS";
-    private static final String[] ITEMS = { "BEGIN", "CONTROLS", "ABOUT US", "CREDITS", "LOAD SAVE", "EXIT" }; // 0 = start game, 1 = controls, 2 = about us, 3 = credits, 4 = load save, 5 = exit
+    // PLAY TEST: the short test run (Game.PlayTest), above BEGIN
+    private static final String[] ITEMS = { "PLAY TEST", "BEGIN", "CONTROLS", "ABOUT US", "CREDITS", "LOAD SAVE", "EXIT" }; // 0 = play test, 1 = start game, 2 = controls, 3 = about us, 4 = credits, 5 = load save, 6 = exit
     private static final float BG_MAX_ALPHA = 0.22f;               // how visible Dabbah is (keep low)
     private static final float[] FORM_ALPHA = { 1.0f, 1.0f, 1.4f }; // dark beams need a little extra to be seen
     private static final float BEAM_ALPHA = 0.7f;                 // beams get their own, much stronger layer so they can be seen
@@ -32,8 +34,8 @@ public class MenuScreen extends Screen {
     private static final int PHASE_FRAMES = 600;                   // how long each form is shown (60 fps -> 10 s)
     private static final int FADE_FRAMES = 150;                    // cross-fade length
     private static final int LOWRES_SCALE = 4;                     // bigger = chunkier background pixels
-    private static final double MENU_TOP = 0.47;                   // where the first menu item sits (fraction of the screen height)
-    private static final double MENU_LINE = 1.9;                   // menu line spacing, in cap heights (6 items fit above the footer)
+    private static final double MENU_TOP = 0.45;                   // where the first menu item sits (fraction of the screen height)
+    private static final double MENU_LINE = 1.75;                  // menu line spacing, in cap heights (7 items fit above the footer)
 
     private static final Color RED = new Color(255, 0, 0);
     private static final Color DARK_RED = new Color(110, 0, 0);
@@ -61,7 +63,7 @@ public class MenuScreen extends Screen {
 
     @Override
     public void initialize() {
-        selected = 0;
+        selected = 1;   // BEGIN is still where the cursor starts (PLAY TEST is one up)
         frame = 0;
         layoutW = -1;
         font = new MonoSpriteFont();
@@ -103,12 +105,13 @@ public class MenuScreen extends Screen {
 
         if (confirm) {
             switch (selected) {
-                case 0: screenCoordinator.setGameState(GameState.LEVEL); break;
-                case 1: screenCoordinator.setGameState(GameState.CONTROLS); break;
-                case 2: screenCoordinator.setGameState(GameState.ABOUT); break;
-                case 3: screenCoordinator.setGameState(GameState.CREDITS); break;
-                case 4: screenCoordinator.setGameState(GameState.LOAD_SAVE); break;
-                case 5: System.exit(0); break;
+                case 0: PlayTest.ON = true; screenCoordinator.setGameState(GameState.LEVEL); break;    // PLAY TEST
+                case 1: PlayTest.ON = false; screenCoordinator.setGameState(GameState.LEVEL); break;   // a normal game
+                case 2: screenCoordinator.setGameState(GameState.CONTROLS); break;
+                case 3: screenCoordinator.setGameState(GameState.ABOUT); break;
+                case 4: screenCoordinator.setGameState(GameState.CREDITS); break;
+                case 5: PlayTest.ON = false; screenCoordinator.setGameState(GameState.LOAD_SAVE); break;   // a saved game is never a play test
+                case 6: System.exit(0); break;
             }
         }
     }

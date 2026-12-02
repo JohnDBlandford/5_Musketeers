@@ -5,6 +5,7 @@ import BattleSystem.BattleUI;
 import Engine.GraphicsHandler;
 import Engine.Key;
 import Engine.KeyLocker;
+import Engine.MouseInput;
 import Engine.Keyboard;
 import Engine.ScreenManager;
 import Pets.PetSpecies.Stat;
@@ -90,7 +91,7 @@ public final class PetMenu {
     private static final Color SEL = new Color(70, 52, 24), CARD = new Color(24, 20, 20), BAD = new Color(230, 90, 80);
 
     private static final Key[] ALL_KEYS = { Key.UP, Key.DOWN, Key.LEFT, Key.RIGHT, Key.W, Key.A, Key.S, Key.D, Key.ENTER,
-            Key.ESC, Key.P, Key.Q, Key.E, Key.N, Key.H, Key.X, Key.F, Key.U, Key.Y, Key.ONE, Key.TWO, Key.THREE, Key.ZERO, Key.SPACE };
+            Key.ESC, Key.O, Key.Q, Key.E, Key.N, Key.H, Key.X, Key.F, Key.U, Key.Y, Key.ONE, Key.TWO, Key.THREE, Key.ZERO, Key.SPACE };
 
     public PetMenu(Host host) {
         this.host = host;
@@ -106,6 +107,8 @@ public final class PetMenu {
     private void open(Mode m) {
         mode = m;
         for (Key k : ALL_KEYS) keys.lockKey(k);   // the key that opened it must not act straight away
+        holdT.clear();
+        MouseInput.pollWheel();   // forget wheel turns from before it opened
     }
 
     private void close() {
@@ -123,10 +126,25 @@ public final class PetMenu {
         return false;
     }
 
-    private boolean up() { return pressed(Key.UP) | pressed(Key.W); }
-    private boolean down() { return pressed(Key.DOWN) | pressed(Key.S); }
-    private boolean left() { return pressed(Key.LEFT) | pressed(Key.A); }
-    private boolean right() { return pressed(Key.RIGHT) | pressed(Key.D); }
+    private boolean up() { return repeat(Key.UP) | repeat(Key.W); }
+    private boolean down() { return repeat(Key.DOWN) | repeat(Key.S); }
+    private boolean left() { return repeat(Key.LEFT) | repeat(Key.A); }
+    private boolean right() { return repeat(Key.RIGHT) | repeat(Key.D); }
+
+    // QOL: holding an arrow (or WASD) keeps moving: once on the press, then after REPEAT_DELAY frames every REPEAT_EVERY frames
+    private static final int REPEAT_DELAY = 16, REPEAT_EVERY = 4;   // at 60 fps: a quarter second, then 15 steps a second
+    private final java.util.EnumMap<Key, Integer> holdT = new java.util.EnumMap<>(Key.class);
+
+    private boolean repeat(Key k) {
+        if (!Keyboard.isKeyDown(k)) { holdT.remove(k); return false; }
+        if (keys.isKeyLocked(k) && !holdT.containsKey(k)) return false;   // still held from before (e.g. the key that opened this)
+        int t = holdT.merge(k, 1, Integer::sum);
+        if (t == 1) { keys.lockKey(k); return true; }
+        return t > REPEAT_DELAY && (t - REPEAT_DELAY) % REPEAT_EVERY == 0;
+    }
+
+    // QOL: mouse-wheel notches this frame (down = positive)
+    private int wheel;
 
     private void say(String m) { message = m; messageT = 150; }
 
@@ -141,6 +159,7 @@ public final class PetMenu {
         if (messageT > 0) messageT--;
         if (!notices.isEmpty() && --noticeT <= 0) { notices.remove(0); noticeT = 180; }
         for (Key k : ALL_KEYS) if (Keyboard.isKeyUp(k)) keys.unlockKey(k);
+        wheel = mode == Mode.CLOSED ? 0 : MouseInput.pollWheel();   // QOL
         switch (mode) {
             case KEEPER: updateKeeper(); return true;
             case HATCH: updateHatch(); return true;
@@ -153,7 +172,7 @@ public final class PetMenu {
 
     // ---------------------------------------------------------------- the keeper's shop
     private void updateKeeper() {
-        if (pressed(Key.ESC) || pressed(Key.P)) { close(); return; }
+        if (pressed(Key.ESC) || pressed(Key.O)) { close(); return; }
         if (pressed(Key.Q)) { keeperTab = (keeperTab + 2) % 3; countSel = Math.min(countSel, 2); }
         if (pressed(Key.E)) { keeperTab = (keeperTab + 1) % 3; countSel = Math.min(countSel, 2); }
         if (keeperTab == 2) {   // STORAGE
@@ -223,7 +242,7 @@ public final class PetMenu {
 
     // ---------------------------------------------------------------- the pet screen
     private void updatePets() {
-        if (pressed(Key.ESC) || pressed(Key.P)) { close(); return; }
+        if (pressed(Key.ESC) || pressed(Key.O)) { close(); return; }
         if (pressed(Key.Q)) { petTab = (petTab + 2) % 3; listScroll = 0; }
         if (pressed(Key.E)) { petTab = (petTab + 1) % 3; listScroll = 0; }
         List<OwnedPet> pets = sortedPets();
@@ -239,6 +258,7 @@ public final class PetMenu {
                 if (pets.isEmpty()) return;
                 if (up()) petSel = Math.max(0, petSel - 1);
                 if (down()) petSel = Math.min(pets.size() - 1, petSel + 1);
+                if (wheel != 0) petSel = Math.max(0, Math.min(pets.size() - 1, petSel + wheel));   // QOL: the mouse wheel
                 petSel = Math.min(petSel, pets.size() - 1);
                 OwnedPet p = pets.get(petSel);
                 if (pressed(Key.ONE)) { PetState.equip(p.uid, 0); say(p.displayName() + " WILL FIGHT BESIDE YOU"); }
@@ -258,10 +278,12 @@ public final class PetMenu {
             case 2: {   // the synergy list
                 if (up()) synSel = Math.max(0, synSel - 1);
                 if (down()) synSel = Math.min(Synergy.values().length - 1, synSel + 1);
+                if (wheel != 0) synSel = Math.max(0, Math.min(Synergy.values().length - 1, synSel + wheel));   // QOL
                 break;
             }
             default: {   // the pet index: a 5 x 4 grid
                 moveIndex();
+                if (wheel != 0) indexSel = Math.max(0, Math.min(indexOrder().length - 1, indexSel + wheel * (indexSel < FIRST_PAGE ? 5 : DRAGON_COLS)));   // QOL: a row per notch
                 break;
             }
         }
@@ -608,7 +630,7 @@ public final class PetMenu {
         if (pets.isEmpty()) {
             BattleUI.text(gh, "NO PETS YET.", 60, 190, 2, DIM);
             BattleUI.text(gh, "THE PET KEEPER IN THE GUILD HALL SELLS EGGS.", 60, 220, 1, DIM);
-            hint(gh, "ESC: CLOSE");
+            hint(gh, "ESC / O: CLOSE");
             return;
         }
         int rows = (h - 260) / 22, start = listStart(petSel, pets.size(), rows);
@@ -620,10 +642,29 @@ public final class PetMenu {
             int slot = PetState.slotOf(p.uid);
             BattleUI.text(gh, slot < 0 ? " " : String.valueOf(slot + 1), 62, y, 1, GOLD);
             BattleUI.text(gh, p.displayName(), 80, y, 1, p.species.rarity.color);
-            BattleUI.textRight(gh, "LV " + p.level, 350, y, 1, TEXT);
+            BattleUI.textRight(gh, "LV " + p.level, 342, y, 1, TEXT);
         }
+        drawScrollBar(gh, 360, 179, rows * 22, start, rows, pets.size());   // QOL
         drawPetDetail(gh, pets.get(petSel), 380, 176, w - 60 - 380 + 30 - 30, h - 260);
-        hint(gh, "1/2/3: EQUIP  0: UNEQUIP  N: RENAME  X: RELEASE  F: SORT  ESC: CLOSE");
+        hint(gh, "SCROLL / HOLD UP-DOWN  1/2/3: EQUIP  0: UNEQUIP  N: RENAME  X: RELEASE  F: SORT  O: CLOSE");
+    }
+
+    // QOL: a scroll bar beside a list, so it is clear there is more above or below. Bright gold, with arrows at the ends that
+    // pulse while there is more to see in that direction. (x, y, height) = the track; first = the top row shown.
+    private void drawScrollBar(GraphicsHandler gh, int x, int y, int h, int first, int rows, int count) {
+        if (count <= rows) return;   // everything fits: no bar
+        int w = 10;
+        gh.drawFilledRectangleWithBorder(x, y, w, h, PANEL, IRON, 1);
+        int thumbH = Math.max(18, h * rows / count);
+        int thumbY = y + (h - thumbH) * first / Math.max(1, count - rows);
+        gh.drawFilledRectangleWithBorder(x + 1, thumbY, w - 2, thumbH, GOLD, FRAME, 1);
+        int pulse = 140 + (int) (115 * Math.abs(Math.sin(frame * 0.08)));
+        Color more = new Color(GOLD.getRed(), GOLD.getGreen(), GOLD.getBlue(), pulse);
+        if (first > 0) BattleUI.textCenter(gh, "^", x + w / 2 + 1, y - 12, 1, more);
+        if (first + rows < count) {
+            BattleUI.textCenter(gh, "v", x + w / 2 + 1, y + h + 3, 1, more);
+            BattleUI.textCenter(gh, (count - first - rows) + " MORE", x - 150, y + h + 3, 1, more);
+        }
     }
 
     // the pets in the order chosen with F (the saved order is never changed)
@@ -728,7 +769,7 @@ public final class PetMenu {
             for (int i = 0; i < s.moves.length; i++) mv.append(i > 0 ? ", " : "").append(s.moves[i].name);
             for (String line : BattleUI.wrap(mv.toString(), Math.max(10, (dw - 24) / 6))) { BattleUI.text(gh, line, x + 12, yy, 1, TEXT); yy += 12; }
         } else BattleUI.text(gh, "HATCH IT FROM THE " + PetSpecies.eggName(s.world) + ".", x + 12, y + 110, 1, DIM);
-        hint(gh, "ARROWS: LOOK (DOWN PAST THE LAST ROW: NEXT PAGE)   Q / E: TAB   ESC: CLOSE");
+        hint(gh, "ARROWS: LOOK (DOWN PAST THE LAST ROW: NEXT PAGE)   Q / E: TAB   ESC / O: CLOSE");
     }
 
     // the index's order: the 20 world-egg pets (page 1), then the DRAGON EGG's pets, common first (page 2)
@@ -799,7 +840,7 @@ public final class PetMenu {
         }
         ly += ((y.stats.length + 1) / 2) * 14 + 14;
         if (known) for (String line : BattleUI.wrap(y.flavour, Math.max(10, (dw - 28) / 6))) { BattleUI.text(gh, line, x + 14, ly, 1, DIM); ly += 12; }
-        hint(gh, "UP / DOWN: LOOK   EQUIP PETS IN THE PETS TAB   Q / E: TAB   ESC: CLOSE");
+        hint(gh, "UP / DOWN: LOOK   EQUIP PETS IN THE PETS TAB   Q / E: TAB   ESC / O: CLOSE");
     }
 
     private void drawNaming(GraphicsHandler gh) {

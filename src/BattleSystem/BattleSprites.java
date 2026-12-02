@@ -15,13 +15,18 @@ import java.util.List;
 //  - Enemies look for  Resources/Battle/<EnemyName without spaces>.png  (e.g. Battle/StarvingWretch.png).
 //    That file is where your partner drops the real art. Until it exists a colored placeholder monster is drawn instead.
 //    A single picture of any size works (it is scaled up to about 128 px tall).
+//  - FIX (search for "FIND:"): the file is found by its name with spaces, apostrophes and capitals ignored, and with or
+//    without a leading "The" (so "The Famine Warden" finds FamineWarden.png and "Baron's Vanguard" finds
+//    BaronsVanguard.png). A World 4 "Risen ..." enemy with no picture of its own uses the original's
+//    (Risen Reckoner Brute -> ReckonerBrute.png). The big 48 x 48 sheets (the bosses) and the Zealot's own cells are now
+//    picked by that same name, so they are really used (the old check compared "The Famine Warden" with "FamineWarden").
 public final class BattleSprites {
     private BattleSprites() {}
 
     public static final int KNIGHT_HEIGHT = 192;   // the knight is the big sprite in front (bottom left)
     public static final int ENEMY_HEIGHT = 128;    // the enemy is further away (upper right), so it is drawn smaller
 
-    
+
     public static final class BattleSprite {
         public enum Pose {IDLE, ATTACK, HURT, GUARD, HEAL, RUN, FLEE, FAINT}
 
@@ -221,58 +226,98 @@ public final class BattleSprites {
 
 
         public static BattleSprite knight() {
-        try {
-            BufferedImage sheet = ImageLoader.load("Spritesheet.png");
-            BufferedImage attacks = ImageLoader.load("Attacks.png");
-            BufferedImage[] attack = {cell(attacks, 0, 0), cell(attacks, 1, 0), cell(attacks, 2, 0), cell(attacks, 0, 1)};
-            BufferedImage[] ranged = {cell(attacks, 1, 1), cell(attacks, 2, 1), cell(attacks, 0, 2), cell(attacks, 1, 2)};
-            BufferedImage idle = cell(sheet, 0, 0);
-            BufferedImage[] hurt = {cell(sheet, 1, 0), cell(sheet, 2, 0), cell(sheet, 0, 1)};
-            //BufferedImage[] attack = {cell(sheet, 1, 1), cell(sheet, 2, 1), cell(sheet, 0, 2), cell(sheet, 1, 2)};
-            return new BattleSprite(idle, attack, hurt, false, KNIGHT_HEIGHT / 32);
-        } catch (RuntimeException e) {
-            return placeholder("KNIGHT", false);
-        }
-    }
-
-
-    public static BattleSprite enemy(String enemyName) {
-        String file = "Battle/" + enemyName.replace(" ", "") + ".png";
-        try {
-            BufferedImage img = ImageLoader.load(file);
-            BufferedImage[] attack = null;
-            BufferedImage[] hurt = null;
-            BufferedImage idleBase = null;
-            int scale = Math.max(1, KNIGHT_HEIGHT / 32);
-            if (enemyName.equals("HollowChorusZealot")) {
-                attack = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 0), cell(img, 2, 0), cell(img, 0, 1)};
-                hurt = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 1), cell(img, 2, 1), cell(img, 0, 2), cell(img, 1, 2)};
-                idleBase = cell(img, 0, 0);
-                //idle = new BufferedImage[] {cell(img, 0, 0), cell(img, 2, 2), cell(img, 0, 3), cell(img, 1, 3), cell(img, 2, 3)};
-            } else if (enemyName.equals("FamineWarden") || enemyName.equals("BaronOfTheClearedWood") || enemyName.equals("TheWatcherInTheAsh") || enemyName.equals("RisenWatcher")) {
-                attack = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 1, 0), superCell(img, 2, 0), superCell(img, 3, 0), superCell(img, 0, 1), superCell(img, 1, 1), superCell(img, 2, 1), superCell(img, 3, 1)};
-                hurt = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 0, 2), superCell(img, 1, 2), superCell(img, 2, 2), superCell(img, 3, 2), superCell(img, 0, 3)};
-                idleBase = superCell(img, 0, 0);
-                scale = Math.max(1, KNIGHT_HEIGHT / 16);
-                //idle = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 1, 3), superCell(img, 2, 3), superCell(img, 3, 3), superCell(img, 0, 4), superCell(img, 1, 4)};
-            } else {
-                attack = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 0), cell(img, 2, 0), cell(img, 0, 1)};
-                hurt = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 1), cell(img, 2, 1), cell(img, 0, 2)};
-                idleBase = cell(img, 0, 0);
-                //idle = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 2), cell(img, 2, 2), cell(img, 0, 3)};
+            try {
+                BufferedImage sheet = ImageLoader.load("Spritesheet.png");
+                BufferedImage attacks = ImageLoader.load("Attacks.png");
+                BufferedImage[] attack = {cell(attacks, 0, 0), cell(attacks, 1, 0), cell(attacks, 2, 0), cell(attacks, 0, 1)};
+                BufferedImage[] ranged = {cell(attacks, 1, 1), cell(attacks, 2, 1), cell(attacks, 0, 2), cell(attacks, 1, 2)};
+                BufferedImage idle = cell(sheet, 0, 0);
+                BufferedImage[] hurt = {cell(sheet, 1, 0), cell(sheet, 2, 0), cell(sheet, 0, 1)};
+                //BufferedImage[] attack = {cell(sheet, 1, 1), cell(sheet, 2, 1), cell(sheet, 0, 2), cell(sheet, 1, 2)};
+                return new BattleSprite(idle, attack, hurt, false, KNIGHT_HEIGHT / 32);
+            } catch (RuntimeException e) {
+                return placeholder("KNIGHT", false);
             }
-
-            return new BattleSprite(idleBase, attack, hurt, true, scale);
-        } catch (RuntimeException e) {
-            return placeholder(enemyName, true);
         }
-    }
-    static BufferedImage cell(BufferedImage sheet, int col, int row) {
-        return sheet.getSubimage(col * 32, row * 32, 32, 32);
-    }
-     private static BufferedImage superCell(BufferedImage sheet, int col, int row) {
-        return sheet.getSubimage(col * 48, row * 48, 48, 48);
-    }
+
+
+        public static BattleSprite enemy(String enemyName) {
+            String file = findEnemyFile(enemyName);   // FIND: the picture for this enemy, or null
+            if (file == null) return placeholder(enemyName, true);
+            String key = key(file.substring("Battle/".length(), file.length() - 4));
+            try {
+                BufferedImage img = ImageLoader.load(file);
+                BufferedImage[] attack = null;
+                BufferedImage[] hurt = null;
+                BufferedImage idleBase = null;
+                int scale = Math.max(1, KNIGHT_HEIGHT / 32);
+                boolean big = BIG_SHEETS.contains(key) && img.getWidth() >= 4 * 48 && img.getHeight() >= 4 * 48;
+                if (key.equals("hollowchoruszealot") && img.getHeight() >= 3 * 32) {
+                    attack = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 0), cell(img, 2, 0), cell(img, 0, 1)};
+                    hurt = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 1), cell(img, 2, 1), cell(img, 0, 2), cell(img, 1, 2)};
+                    idleBase = cell(img, 0, 0);
+                    //idle = new BufferedImage[] {cell(img, 0, 0), cell(img, 2, 2), cell(img, 0, 3), cell(img, 1, 3), cell(img, 2, 3)};
+                } else if (big) {   // the bosses' big sheets: 4 columns of 48 x 48
+                    attack = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 1, 0), superCell(img, 2, 0), superCell(img, 3, 0), superCell(img, 0, 1), superCell(img, 1, 1), superCell(img, 2, 1), superCell(img, 3, 1)};
+                    hurt = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 0, 2), superCell(img, 1, 2), superCell(img, 2, 2), superCell(img, 3, 2), superCell(img, 0, 3)};
+                    idleBase = superCell(img, 0, 0);
+                    scale = Math.max(1, KNIGHT_HEIGHT / 16);
+                    //idle = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 1, 3), superCell(img, 2, 3), superCell(img, 3, 3), superCell(img, 0, 4), superCell(img, 1, 4)};
+                } else if (img.getWidth() >= 3 * 32 && img.getHeight() >= 3 * 32) {   // the usual 3 columns of 32 x 32
+                    attack = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 0), cell(img, 2, 0), cell(img, 0, 1)};
+                    hurt = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 1), cell(img, 2, 1), cell(img, 0, 2)};
+                    idleBase = cell(img, 0, 0);
+                    //idle = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 2), cell(img, 2, 2), cell(img, 0, 3)};
+                } else {            // a single picture: used as it is, scaled to about ENEMY_HEIGHT
+                    idleBase = img;
+                    scale = Math.max(1, ENEMY_HEIGHT / Math.max(1, img.getHeight()));
+                }
+
+                return new BattleSprite(idleBase, attack, hurt, true, scale);
+            } catch (RuntimeException e) {
+                return placeholder(enemyName, true);
+            }
+        }
+
+        // FIND: the sheets drawn on the big 48 x 48 grid (by their file name, see key())
+        private static final java.util.Set<String> BIG_SHEETS = java.util.Set.of(
+                "faminewarden", "thefaminewarden", "baronoftheclearedwood", "thewatcherintheash", "risenwatcher");
+
+        // FIND: a name with spaces, apostrophes, dashes and capitals taken out ("Baron's Vanguard" -> "baronsvanguard")
+        private static String key(String name) {
+            return name.toLowerCase().replaceAll("[^a-z0-9]", "");
+        }
+
+        // FIND: the file in Resources/Battle for this enemy ("Battle/FamineWarden.png"), or null if it has none. Tries the
+        // name, the name without a leading "The", and for a World 4 "Risen ..." enemy the original enemy's name.
+        private static String findEnemyFile(String enemyName) {
+            String k = key(enemyName);
+            java.util.List<String> wanted = new ArrayList<>();
+            wanted.add(k);
+            if (k.startsWith("the")) wanted.add(k.substring(3));
+            else wanted.add("the" + k);
+            if (k.startsWith("risen")) {   // World 4: fall back to the original's picture
+                String base = k.substring(5);
+                wanted.add(base);
+                wanted.add("the" + base);
+                if (base.equals("baron")) wanted.add("baronoftheclearedwood");
+                if (base.equals("watcher")) wanted.add("thewatcherintheash");
+                if (base.equals("sentinel")) wanted.add("corruptedsentinel");
+            }
+            String[] files = new java.io.File("Resources/Battle").list();
+            if (files == null) return "Battle/" + enemyName.replace(" ", "") + ".png";   // can't look: the old way
+            for (String w : wanted)
+                for (String f : files)
+                    if (f.toLowerCase().endsWith(".png") && key(f.substring(0, f.length() - 4)).equals(w)) return "Battle/" + f;
+            return null;
+        }
+
+        static BufferedImage cell(BufferedImage sheet, int col, int row) {
+            return sheet.getSubimage(col * 32, row * 32, 32, 32);
+        }
+        private static BufferedImage superCell(BufferedImage sheet, int col, int row) {
+            return sheet.getSubimage(col * 48, row * 48, 48, 48);
+        }
 
         // PLACEHOLDER ART: a black box with a white border and the name inside it. It acts as the "alt text" of the sprite.
         public static BattleSprite placeholder(String name, boolean enemy) {
