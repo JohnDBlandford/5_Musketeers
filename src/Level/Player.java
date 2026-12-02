@@ -12,6 +12,8 @@ import GameObject.SpriteSheet;
 import NPCs.Enemy;
 import Utils.Direction;
 import Game.PlayerData;
+import Pets.PetState;
+import Pets.PetSpecies.Stat;
 
 import java.util.ArrayList;
 
@@ -26,6 +28,11 @@ import Lighting.BackgroundOpacity;
 //   - FIX: setCurrentHP now clamps to getMaxHP() (base + gear HP). It used to clamp to the base maxHP field, so a heal or a
 //     respawn never filled the HP your armour adds
 //   - NEW: copyProgressFrom(), used when the game builds a new Knight on a map change so level / XP / stats carry over
+// BALANCE: addGold multiplies every gold reward by GOLD_MULT (x3).
+// PETS CHANGES (search for "PETS:"):
+//   - getMaxHP / getBaseATK / getBaseDEF / getBaseSPD include the equipped pets' bonuses (PetState.mult)
+//   - getRawMaxHP / getRawATK / getRawDEF / getRawSPD: the knight's own stats without pets or gear (the save uses these)
+//   - addXP: the pets' XP bonus is added, and the equipped pets get the same XP (they level up too)
 public abstract class Player extends GameObject {
     // values that affect player movement
     protected float walkSpeed = 0;
@@ -299,12 +306,23 @@ public abstract class Player extends GameObject {
 
     // Updates global currency
     public void addGold(int amount) {
-        PlayerData.addCurrency(amount);
+        PlayerData.addCurrency(goldGain(amount));   // BALANCE: every gold reward is multiplied by GOLD_MULT
+    }
+
+    // BALANCE: NEW. All gold the knight earns (battles, quests, chests) is multiplied by this, so eggs can be afforded.
+    // (Spending and selling are not touched.)
+    public static final float GOLD_MULT = 3f;
+
+    // how much gold a reward of this size really pays (what to show on screen)
+    public static int goldGain(int amount) {
+        return amount <= 0 ? amount : Math.round(amount * GOLD_MULT);
     }
 
 
     // BALANCE: the cap is read from Balance.MAX_LEVEL (100, same as before)
     public void addXP(int amount) {
+        PetState.giveXP(amount);   // PETS: the equipped pets level up with the knight
+        if (amount > 0) amount = Math.round(amount * PetState.mult(Stat.XP));   // PETS: the XP bonus
         if (level >= Balance.MAX_LEVEL) {
             this.currentXP = 0;
             return;
@@ -511,8 +529,14 @@ public abstract class Player extends GameObject {
 
 
     public float getMaxHP() {
-        return maxHP + bonusMaxHP;
+        return (maxHP + bonusMaxHP) * PetState.mult(Stat.HP);   // PETS: the pets' MAX HP bonus
     }
+
+    // PETS: the knight's own stats, without pets or gear (what the save keeps)
+    public float getRawMaxHP() { return maxHP; }
+    public float getRawATK() { return baseATK; }
+    public float getRawDEF() { return baseDEF; }
+    public float getRawSPD() { return baseSPD; }
 
 
     public float getBonusMaxHP() { return bonusMaxHP; }
@@ -535,17 +559,17 @@ public abstract class Player extends GameObject {
 
 
     public float getBaseATK() {
-        return baseATK * atkModifier;
+        return baseATK * atkModifier * PetState.mult(Stat.ATK);   // PETS
     }
 
 
     public float getBaseDEF() {
-        return baseDEF * defModifier;
+        return baseDEF * defModifier * PetState.mult(Stat.DEF);   // PETS
     }
 
 
     public float getBaseSPD() {
-        return baseSPD * spdModifier;
+        return baseSPD * spdModifier * PetState.mult(Stat.SPD);   // PETS
     }
 
 

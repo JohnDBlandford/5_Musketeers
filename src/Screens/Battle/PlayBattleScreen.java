@@ -7,6 +7,7 @@ import Engine.Key;
 import Engine.Screen;
 import Enchantment.EnchantEffects;
 import Item.Item;
+import Item.LootDrops;
 import Level.Player;
 import NPCs.Enemy;
 import NPCs.World1.Dabbah;
@@ -14,6 +15,9 @@ import NPCs.World4.GlitchEntity;
 import Wear.GearWear;
 import BattleSystem.Ability.Effect;
 import inventory.Inventory;
+import Pets.PetArt;
+import Pets.PetSpecies;
+import Pets.PetState;
 
 import java.awt.*;
 import java.awt.geom.AffineTransform;
@@ -81,8 +85,15 @@ import Sound.SoundManager;
 // CODEX: every form of Dabbah the knight faces is unlocked in the Codex of Beasts (markDabbahForm), win or lose.
 // LOSING THE BEAM STRUGGLE kills the knight: the battle ends in a DEFEAT (game over), even in test mode (so it can be tested).
 // BALANCE: Dabbah can land CRITICAL HITS (Dabbah.critChance: 15% / 20% / 25% per form, x1.5 damage), each with an impact frame.
+// PETS CHANGES (search for "PETS:"): the pet in slot 1 of the pet screen (PetState.fighter) fights beside the knight. It stands
+// to his right, acts in speed order every round with the move the player picks for it (after the knight's choice, its 4 moves
+// replace the buttons) (a hit on an enemy, or a support move that raises
+// the knight's ATK or DEF), and hops when it acts. Enemies never target it. Its stats come from its level and rarity
+// (PetState.petAtk / petSpd). It gains XP with the knight (Player.addXP). Every equipped pet's PASSIVE that works in
+// battle is here too (search "PASSIVE:"; the list is in PetState). Its ATTACK animation: a hop and lunge, a white
+// flash and a spark (drawPet).
 public class PlayBattleScreen extends Screen {
-    private enum Phase { INTRO, COMMAND, ABILITY, INFO, CONFIRM_RUN, SCRIPT, END_FADE, TARGET }
+    private enum Phase { INTRO, COMMAND, ABILITY, INFO, CONFIRM_RUN, SCRIPT, END_FADE, TARGET, PET_MOVE }
 
     private static final int HOLD = 70;          // frames a message stays up if you don't press ENTER
     private static final int FADE_FRAMES = 26;
@@ -124,6 +135,11 @@ public class PlayBattleScreen extends Screen {
 
     // battle state
     private int healsLeft = 1, runAttempts;
+    // PASSIVE: once-per-fight pet passives (THE HUNT's first crit, COIL's first hit, QUIET's last stand)
+    private boolean huntUsed, coilUsed, quietUsed;
+    // PASSIVE: the DRAGON EGG's once-per-fight passives, and the round number (FROM THE FUTURE, GHOST KAMIKAZE)
+    private boolean showOffUsed, potentialUsed, regenUsed, ssjUsed;
+    private int roundNo;
     private boolean playerGuard, playerCounter, enemyStunned;
     private String hint = "";
     private int hintTimer;
@@ -154,6 +170,16 @@ public class PlayBattleScreen extends Screen {
     private boolean titheWait;              // BLOOD TITHE: the enemy holds its swollen strike until the next round
     private final Set<Ability> severed = Collections.newSetFromMap(new IdentityHashMap<>());   // SEVERANCE: moves torn out
     private static final int FLASHBACK_FRAMES = 150;   // 2.5 s: two slow fades (well under 3 flashes a second)
+
+    // PETS: the fighting pet (null = none), its name, and frames left of its hop when it acts
+    private PetState.OwnedPet pet;
+    private String petName;
+    private int petHop;
+    private static final int PET_HOP = 18;
+    // PETS: DRAGON EGG pets play their sheet frames: which kind of move (melee / power-up / ki blast / beam) and how far in
+    private static final int ANIM_MELEE = 0, ANIM_AURA = 1, ANIM_BLAST = 2, ANIM_BEAM = 3;
+    private int petAnim = -1, petAnimT, petAnimLen;
+    private static final int MELEE_GO = 10, MELEE_HIT = 6;   // frames to fly to the enemy (and back), frames per hit of the combo
 
     // the step queue
     private static final class Step {
@@ -243,6 +269,10 @@ public class PlayBattleScreen extends Screen {
         playerName = player.getClass().getSimpleName().toUpperCase();
         enemyName = enemy.getEnemyName().toUpperCase();
         healsLeft = boss ? 2 : 1;
+        if (PetState.has(PetSpecies.SUNWING_MOTH)) healsLeft++;   // PASSIVE: DRAWN TO LIGHT
+        huntUsed = coilUsed = quietUsed = false;
+        showOffUsed = potentialUsed = regenUsed = ssjUsed = false;
+        roundNo = 0;
         runAttempts = 0;
         tick = 0;
         introTimer = 0;
@@ -327,6 +357,33 @@ public class PlayBattleScreen extends Screen {
             script.addLast(glitchStep("...SOMETHING ELSE IS WATCHING.", null));
         }
         say("GO! " + playerName + "!", null);
+        pet = PetState.fighter();   // PETS
+        petName = pet == null ? null : pet.displayName();
+        petHop = 0;
+        if (pet != null) say("GO! " + petName + "!", () -> petHop = PET_HOP);
+        // PASSIVE: COLD STARE (the enemy starts slowed) and ARCANE (a falling star opens the fight)
+        if (PetState.has(PetSpecies.FROSTEYE)) {
+            List<Step> chill = new ArrayList<>();
+            chill.add(new Step("FROSTEYE'S COLD STARE CHILLS " + enemyName + "!", null));
+            statChange(chill, false, 2, -1);
+            for (Step st : chill) script.addLast(st);
+        }
+        if (PetState.has(PetSpecies.STARCALLER)) {
+            int star = Math.max(1, Math.round(enemy.getMaxHP() * PetState.ARCANE_SHARE));
+            say("A STAR FALLS ON " + enemyName + "! " + star + " DAMAGE!", () ->
+                    dealTo(enemy, star, turnHistoryScreen.beginBattleLog(TurnHistoryScreen.Actor.PLAYER, "STAR", enemy.getCurrentHP())));
+        }
+        // PASSIVE: GALACTICA DONUT (every enemy loses its first turn) and OPENING STRIKE (the pet's strongest move first)
+        if (PetState.has(PetSpecies.SSJ3_GOTENKS)) say("A GALACTICA DONUT TRAPS " + enemyName + "!", () -> {
+            enemyStunned = true;
+            if (glitch != null) glitchStunned = true;
+        });
+        if (pet != null && PetState.has(PetSpecies.SSJ_FUTURE_TRUNKS)) {
+            int best = 0;
+            for (int i = 1; i < pet.species.moves.length; i++) if (pet.species.moves[i].power > pet.species.moves[best].power) best = i;
+            final int strongest = best;
+            script.addLast(new Step("OPENING STRIKE!", () -> petAct(strongest)));
+        }
         script.addLast(new Step(null, () -> { status = Battle.BattleStatus.IN_PROGRESS; toCommands(); }));
         phase = Phase.SCRIPT;   // the opening flash is drawn while introTimer counts up, the script waits for it
     }
@@ -374,6 +431,8 @@ public class PlayBattleScreen extends Screen {
             if (takeover >= TAKEOVER_FRAMES / 2) glitchRevealed = true;   // it is there when the static drains away
         }
         if (glitchHurt > 0) glitchHurt--;
+        if (petHop > 0) petHop--;   // PETS
+        if (petAnimT > 0 && --petAnimT == 0) petAnim = -1;
         if (hintTimer > 0 && --hintTimer == 0) hint = "";
         if (turnHistoryScreen.isExpanded()) return;   // the full move log is open: the battle is paused until it closes
 
@@ -384,6 +443,7 @@ public class PlayBattleScreen extends Screen {
             case CONFIRM_RUN: runAwayScreen.update(); break;
             case SCRIPT: if (introTimer >= introFrames() && !takeoverPlaying()) runScript(); break;   // FINAL BOSS: introFrames()   // GLITCH: waits for the cutscene
             case TARGET: updateTarget(); break;   // GLITCH
+            case PET_MOVE: updatePetMove(); break;   // PETS
             case END_FADE:
                 if (++fade >= FADE_FRAMES) {
                     status = Battle.BattleStatus.COMPLETED;
@@ -560,10 +620,12 @@ public class PlayBattleScreen extends Screen {
 
     // spends the PP and starts the round with this move aimed at this enemy
     private void commitAbility(Ability ability, Enemy at) {
-        if (Balance.maxPP(ability) > 0) ppUsed.merge(ability, 1, Integer::sum);   // BALANCE: spend one PP
-        lastPlayerAbility = ability;
-        target = at;   // GLITCH
-        startRound(() -> playerAbilityBlock(ability), isGuardMove(ability));   // BALANCE: guard moves have priority
+        askPetThen(() -> {   // PETS: the pet picks its move first; nothing is spent until it has
+            if (Balance.maxPP(ability) > 0) ppUsed.merge(ability, 1, Integer::sum);   // BALANCE: spend one PP
+            lastPlayerAbility = ability;
+            target = at;   // GLITCH
+            startRound(() -> playerAbilityBlock(ability), isGuardMove(ability));   // BALANCE: guard moves have priority
+        });
     }
 
     // ---------------------------------------------------------------- GLITCH: double battle helpers
@@ -594,14 +656,65 @@ public class PlayBattleScreen extends Screen {
 
     void useHeal() {
         if (healsLeft <= 0) { showHint("HEAL ALREADY USED THIS BATTLE!"); return; }
-        healsLeft--;
-        lastPlayerAbility = null;   // BALANCE: anything in between lets a guard move be used again
-        startRound(this::playerHealBlock, true);
+        askPetThen(() -> {   // PETS
+            healsLeft--;
+            lastPlayerAbility = null;   // BALANCE: anything in between lets a guard move be used again
+            startRound(this::playerHealBlock, true);
+        });
     }
 
     void attemptRun() {
-        lastPlayerAbility = null;   // BALANCE
-        startRound(this::playerRunBlock, true);
+        askPetThen(() -> {   // PETS
+            lastPlayerAbility = null;   // BALANCE
+            startRound(this::playerRunBlock, true);
+        });
+    }
+
+    // ---------------------------------------------------------------- PETS: choosing the pet's move
+    // After the knight's choice, the fighting pet's 4 moves replace the buttons: arrows (or 1-4) and ENTER pick one,
+    // B goes back to the knight's menu. Then the round starts. With no pet, the round starts straight away.
+    private Runnable petContinue;   // the knight's choice, waiting for the pet's
+    private int petMoveSel;         // the highlighted move
+    private int petMoveChoice = -1; // the move the pet uses this round (-1 = none chosen: a random one)
+
+    private void askPetThen(Runnable then) {
+        if (pet == null) { then.run(); return; }
+        petContinue = then;
+        optionScreen.close();
+        abilityScreen.close();
+        abilityInfoScreen.close();
+        runAwayScreen.close();
+        phase = Phase.PET_MOVE;
+    }
+
+    private void updatePetMove() {
+        int n = BattleInput.number();
+        if (BattleInput.left() || BattleInput.right()) petMoveSel ^= 1;
+        if (BattleInput.up() || BattleInput.down()) petMoveSel ^= 2;
+        if (BattleInput.back()) { petContinue = null; backToCommands(); return; }
+        if (n >= 0) petMoveSel = n;
+        if ((n >= 0 || BattleInput.confirm()) && petContinue != null) {
+            petMoveChoice = petMoveSel;
+            Runnable go = petContinue;
+            petContinue = null;
+            go.run();
+        }
+    }
+
+    // the pet's 4 moves where the knight's buttons are
+    private void drawPetMoves(GraphicsHandler gh) {
+        int x = BattleUI.btnX(), y = BattleUI.barTop() + 2, w = BattleUI.btnW(), gap = 8, bh = 66;
+        int bw = (w - gap) / 2;
+        Color[] cols = { BattleUI.BTN_MELEE, BattleUI.BTN_RANGED, BattleUI.BTN_SHIELD, BattleUI.BTN_HEAL };
+        for (int i = 0; i < 4; i++) {
+            PetSpecies.Move m = pet.species.moves[i];
+            int bx = x + (i % 2) * (bw + gap), by = y + (i / 2) * (bh + gap);
+            BattleUI.button(gh, bx, by, bw, bh, cols[i], i == petMoveSel, false);
+            BattleUI.textCenter(gh, m.name, bx + bw / 2 + 1, by + 15, m.name.length() > 11 ? 1 : 2, BattleUI.SHADOW);
+            BattleUI.textCenter(gh, m.name, bx + bw / 2, by + 14, m.name.length() > 11 ? 1 : 2, BattleUI.WHITE);
+            String sub = m.power > 0 ? "POWER " + m.power : "SUPPORT: ATK OR DEF UP";
+            BattleUI.shadowText(gh, sub, bx + bw / 2 - BattleUI.textW(sub, 1) / 2, by + 42, 1, BattleUI.WHITE);
+        }
     }
 
     // queue one round: both fighters act (SPD decides who is first, heal/run always go first), then the round ends
@@ -615,9 +728,16 @@ public class PlayBattleScreen extends Screen {
         runAwayScreen.close();
         // GLITCH: up to three actors (knight, enemy, glitch), fastest first; heal / run / guard moves always go first
         List<Object[]> actors = new ArrayList<>();
+        roundNo++;
+        // PASSIVE: FROM THE FUTURE (first round) and GOD'S SPEED (every round, not bosses): the knight moves first
+        if ((roundNo == 1 && PetState.has(PetSpecies.FUTURE_TRUNKS)) || (!boss && PetState.has(PetSpecies.GOKU_BLACK))) priority = true;
         actors.add(new Object[] { playerBlock, priority ? Float.MAX_VALUE : BattleMath.initiative(playerSpd(), rng) });
         if (enemyAlive()) actors.add(new Object[] { (Runnable) this::enemyTurnBlock, BattleMath.initiative(enemy.getBaseSPD(), rng) });
         if (glitchAlive()) actors.add(new Object[] { (Runnable) this::glitchTurnBlock, BattleMath.initiative(glitch.getBaseSPD(), rng) });
+        if (pet != null) actors.add(new Object[] { (Runnable) this::petTurnBlock, BattleMath.initiative(PetState.petSpd(pet), rng) });   // PETS
+        if (pet != null && PetState.has(PetSpecies.GLITCH_CAT) && rng.nextFloat() < PetState.ERROR_CHANCE)   // PASSIVE: ERROR
+            actors.add(new Object[] { (Runnable) () -> { petTurnBlock(); if (!isOver()) script.addFirst(new Step("ERROR: " + petName + " ACTS AGAIN!", null)); },
+                    BattleMath.initiative(PetState.petSpd(pet), rng) });
         actors.sort((a, b) -> Float.compare((Float) b[1], (Float) a[1]));
         for (Object[] a : actors) {
             script.addLast(new Step(null, (Runnable) a[0]));
@@ -629,6 +749,26 @@ public class PlayBattleScreen extends Screen {
     // GLITCH: GRIEVANCE counts down once per round
     private void endOfRound() {
         titheWait = false;   // GLITCH: BLOOD TITHE: from the next round on, the swollen enemy attacks in speed order
+        if (pendingResult == null && player.getCurrentHP() > 0) {
+            List<Step> pas = new ArrayList<>();
+            // PASSIVE: OLD WOOD heals the knight a little every round
+            if (PetState.has(PetSpecies.SPIRIT_STAG) && player.getCurrentHP() < player.getMaxHP()) {
+                int heal = Math.max(1, Math.round(player.getMaxHP() * PetState.OLD_WOOD_HEAL));
+                pas.add(new Step("THE OLD WOOD MENDS " + playerName + " (+" + heal + " HP)", () -> player.setCurrentHP(Math.min(player.getMaxHP(), player.getCurrentHP() + heal))));
+            }
+            // PASSIVE: DECAY eats at every enemy still standing
+            if (PetState.has(PetSpecies.DRIPPING_SKULL)) {
+                for (Enemy e : new Enemy[]{ enemy, glitch }) {
+                    if (e == null || e.getCurrentHP() <= 0 || (e == enemy && enemyDown) || (e == glitch && glitchGone)) continue;
+                    int rot = Math.max(1, Math.round(e.getMaxHP() * PetState.DECAY_SHARE));
+                    pas.add(new Step(nameOf(e) + " DECAYS (" + rot + ")", () ->
+                            dealTo(e, rot, turnHistoryScreen.beginBattleLog(TurnHistoryScreen.Actor.PLAYER, "DECAY", e.getCurrentHP()))));
+                }
+                pas.add(new Step(null, this::checkEnd));
+            }
+            dragonEndOfRound(pas);   // PASSIVE: the DRAGON EGG's end-of-round passives
+            insert(pas);
+        }
         if (griefTurns > 0 && --griefTurns == 0 && pendingResult == null) {
             List<Step> steps = new ArrayList<>();
             steps.add(new Step("THE GRIEVANCE LIFTS... FOR NOW.", null));
@@ -653,9 +793,9 @@ public class PlayBattleScreen extends Screen {
                 stance ? TurnHistoryScreen.N_TRGT : foe.getCurrentHP());
         List<Step> steps = new ArrayList<>();
         steps.add(new Step(playerName + " used " + a.getName() + "!", null));
-            if(a.getCategory() == MoveCategory.MELEE){ //if player picks MELEE
-                SoundManager.playSoundEffect(Sound.SWORD); // SWORD sound plays
-            }
+        if(a.getCategory() == MoveCategory.MELEE){ //if player picks MELEE
+            SoundManager.playSoundEffect(Sound.SWORD); // SWORD sound plays
+        }
 
         // moves that don't hit: GUARD and COUNTER just set a stance
         if (isBrace(a)) {   // BALANCE: BRACE now cuts damage by 30% for 2 enemy turns (it used to block the next hit, like BULWARK)
@@ -679,12 +819,14 @@ public class PlayBattleScreen extends Screen {
         int hits = a.getEffect() == Effect.MULTI_HIT ? 3 : 1;
         float atk = BattleMath.effectiveAtk(player, inventory, weapon) * grief();   // GLITCH: GRIEVANCE halves it
         double critChance = BattleMath.critChance(weapon);
+        if (PetState.has(PetSpecies.SSJ2_GOHAN)) critChance = Math.min(1.0, critChance * PetState.ASCENDED_CRIT);   // PASSIVE: ASCENDED
         for (int i = 0; i < hits; i++) {
             // the move's base accuracy (plus the weapon's ACCURACY buff) decides if it lands
             double acc = BattleMath.accuracy(a, weapon);
-            boolean accurate = rng.nextDouble() < acc;
+            boolean manyEyes = PetState.has(PetSpecies.EYE_SWARM);   // PASSIVE: MANY EYES (never misses, can't be dodged)
+            boolean accurate = manyEyes || rng.nextDouble() < acc;
             // BALANCE: DODGE FIX: a 100% move can't be dodged; otherwise only a faster enemy dodges, at most 10%
-            boolean dodged = accurate && rng.nextFloat() < BattleMath.dodgeChance(foe.getBaseSPD(), playerSpd(), acc);
+            boolean dodged = !manyEyes && accurate && rng.nextFloat() < BattleMath.dodgeChance(foe.getBaseSPD(), playerSpd(), acc);
             if (!accurate || dodged) {
                 steps.add(new Step(accurate ? foeName + " dodged!" : playerName + " missed!", null));
                 continue;
@@ -696,8 +838,12 @@ public class PlayBattleScreen extends Screen {
             // BALANCE: Pokemon's damage formula (level, move power, your ATK / its DEF) x the 85-100% random roll
             double raw = Balance.damage(player.getLevel(), a.getPower(), base, def) * Balance.roll(rng);
             boolean crit = rng.nextDouble() < critChance;
+            if (!huntUsed && PetState.has(PetSpecies.PALE_STALKER)) { crit = true; huntUsed = true; }   // PASSIVE: THE HUNT
             if (crit) raw *= BattleMath.critMultiplier(weapon);
+            if (crit && PetState.has(PetSpecies.VEGETA)) raw *= 1f + PetState.PRIDE_CRIT;   // PASSIVE: PRINCE'S PRIDE
             if (a.getEffect() == Effect.FINISHER && foe.getCurrentHP() < foe.getMaxHP() * 0.3f) raw *= 2;
+            raw *= passiveDamage();   // PASSIVE: PACT, THE JUDGE'S SHARD
+            raw *= dragonDamage(foe);  // PASSIVE: FINAL FLASH, BERSERK
             int dmg = Math.max(1, (int) Math.round(raw));
             final boolean c = crit;
             steps.add(new Step(c ? "A critical hit! " + dmg + " damage!" : (hits > 1 ? "HIT! " + dmg + " damage!" : "It hit for " + dmg + " damage!"),
@@ -705,6 +851,10 @@ public class PlayBattleScreen extends Screen {
                         dealTo(foe, dmg, log);
                         if (c && finalBoss != null) finalBoss.critImpact();   // CINEMATIC: a critical hit on Dabbah: an impact frame
                     }));
+            if (PetState.has(PetSpecies.SUPER_BUU)) {   // PASSIVE: ABSORB
+                int sip = Math.max(1, Math.round(dmg * PetState.ABSORB_SHARE));
+                steps.add(new Step(playerName + " ABSORBS " + sip + " HP!", () -> player.setCurrentHP(Math.min(player.getMaxHP(), player.getCurrentHP() + sip))));
+            }
             if (a.getEffect() == Effect.LIFESTEAL) {
                 int heal = Math.max(1, dmg / 2);
                 steps.add(new Step(playerName + " drained " + heal + " HP!", () -> {
@@ -738,6 +888,151 @@ public class PlayBattleScreen extends Screen {
         // BALANCE: a heavy move (HEAVY CLEAVE) leaves the knight recharging: no MELEE or RANGED on his next turn
         if (Balance.recharges(a)) steps.add(new Step(playerName + " must recharge next turn!", () -> recharging = true));
         insert(steps);
+    }
+
+    // ---------------------------------------------------------------- PASSIVE: helpers
+
+    // damage the knight deals is multiplied by this (PACT always, THE JUDGE'S SHARD against bosses)
+    private float passiveDamage() {
+        float m = 1f;
+        if (PetState.has(PetSpecies.HORNED_FIEND)) m *= 1f + PetState.PACT_DEAL;
+        if (boss && PetState.has(PetSpecies.SHARD_OF_DABBAH)) m *= 1f + PetState.JUDGE_BOSS;
+        return m;
+    }
+
+    // PASSIVE: the DRAGON EGG's damage bonuses for the knight's hits
+    private float dragonDamage(Enemy foe) {
+        float m = 1f;
+        if (PetState.has(PetSpecies.SSJ_VEGETA) && foe.getCurrentHP() >= foe.getMaxHP()) m *= 1f + PetState.FLASH_MULT;   // FINAL FLASH
+        if (PetState.has(PetSpecies.MAJIN_VEGETA)) {   // BERSERK: more the lower his HP is
+            float missing = 1f - player.getCurrentHP() / (float) Math.max(1, player.getMaxHP());
+            m *= 1f + PetState.BERSERK_MAX * Math.max(0f, missing);
+        }
+        return m;
+    }
+
+    // PASSIVE: after an enemy's blow lands: PROTECTIVE RAGE (a big hit raises ATK), ELECTRIC AURA (some damage goes back)
+    private void afterKnightHit(int hit) {
+        if (player.getCurrentHP() <= 0) return;
+        List<Step> extra = new ArrayList<>();
+        if (PetState.has(PetSpecies.SSJ_GOHAN) && hit > player.getMaxHP() * PetState.RAGE_HIT) {
+            extra.add(new Step("GOHAN'S RAGE FLARES UP!", null));
+            statChange(extra, true, 0, +1);
+        }
+        if (PetState.has(PetSpecies.SSJ2_GOKU) && enemyAlive()) {
+            int back = Math.max(1, Math.round(hit * PetState.ELECTRIC_SHARE));
+            extra.add(new Step("THE ELECTRIC AURA SHOCKS " + enemyName + "! " + back + " DAMAGE!", () ->
+                    dealTo(enemy, back, turnHistoryScreen.beginBattleLog(TurnHistoryScreen.Actor.PLAYER, "AURA", enemy.getCurrentHP()))));
+            extra.add(new Step(null, this::checkEnd));
+        }
+        if (!extra.isEmpty()) insert(extra);
+    }
+
+    // PASSIVE: the DRAGON EGG's end-of-round passives
+    private void dragonEndOfRound(List<Step> pas) {
+        float hp = player.getCurrentHP(), max = player.getMaxHP();   // the knight's HP is a float
+        if (!regenUsed && PetState.has(PetSpecies.PICCOLO) && hp < max * PetState.REGEN_HP) {   // REGENERATION
+            regenUsed = true;
+            int heal = Math.max(1, Math.round(max * PetState.REGEN_HEAL));
+            pas.add(new Step("PICCOLO'S REGENERATION! " + playerName + " +" + heal + " HP", () -> player.setCurrentHP(Math.min(max, player.getCurrentHP() + heal))));
+        }
+        if (!potentialUsed && PetState.has(PetSpecies.YOUNG_GOHAN) && hp < max * PetState.POTENTIAL_HP) {   // HIDDEN POTENTIAL
+            potentialUsed = true;
+            pas.add(new Step("GOHAN'S HIDDEN POTENTIAL AWAKENS!", null));
+            statChange(pas, true, 0, +2);
+        }
+        if (!ssjUsed && PetState.has(PetSpecies.SSJ_GOKU) && hp < max * PetState.SSJ_HP) {   // SUPER SAIYAN
+            ssjUsed = true;
+            pas.add(new Step(playerName + " GOES SUPER SAIYAN!", null));
+            for (int st = 0; st < 3; st++) statChange(pas, true, st, +1);
+        }
+        if (PetState.has(PetSpecies.SSJ3_GOKU) && stages[0] < MAX_STAGE) statChange(pas, true, 0, +1);   // SUPER SAIYAN 3
+        if (roundNo == PetState.GHOST_ROUND && PetState.has(PetSpecies.SSJ_GOTENKS)) {   // GHOST KAMIKAZE
+            for (Enemy e : new Enemy[]{ enemy, glitch }) {
+                if (e == null || e.getCurrentHP() <= 0 || (e == enemy && enemyDown) || (e == glitch && glitchGone)) continue;
+                int boom = Math.max(1, Math.round(e.getMaxHP() * PetState.GHOST_SHARE));
+                pas.add(new Step("SUPER GHOST KAMIKAZE! " + nameOf(e) + " TAKES " + boom + "!", () ->
+                        dealTo(e, boom, turnHistoryScreen.beginBattleLog(TurnHistoryScreen.Actor.PLAYER, "GHOSTS", e.getCurrentHP()))));
+            }
+            pas.add(new Step(null, this::checkEnd));
+        }
+    }
+
+    // an enemy's blow lands on the knight. QUIET: once per fight a killing blow leaves him at 1 HP instead
+    private void hurtKnight(int hit) {
+        if (!quietUsed && PetState.has(PetSpecies.HOLLOW_SHADE) && player.getCurrentHP() - hit <= 0 && player.getCurrentHP() > 1) {
+            quietUsed = true;
+            player.applyDamage(player.getCurrentHP() - 1);
+            List<Step> held = new ArrayList<>();
+            held.add(new Step("THE HOLLOW SHADE HOLDS " + playerName + " BACK FROM DEATH!", null));
+            insert(held);
+            return;
+        }
+        player.applyDamage(hit);
+    }
+
+    // ---------------------------------------------------------------- PETS: the fighting pet's turn
+
+    // one of its 4 moves at random. A move with power hits an enemy (Pokemon's damage formula with the pet's level, the move's
+    // power / 100 and the pet's ATK); a support move (power 0) raises the knight's ATK or DEF by one stage.
+    private void petTurnBlock() {
+        if (isOver() || pet == null) return;
+        // PETS: the move the player chose for it this round (a random one if none was chosen)
+        petAct(petMoveChoice >= 0 ? petMoveChoice : rng.nextInt(pet.species.moves.length));
+    }
+
+    // the pet uses one of its moves (its turn, or OPENING STRIKE)
+    private void petAct(int moveIndex) {
+        if (isOver() || pet == null) return;
+        PetSpecies.Move m = pet.species.moves[moveIndex];
+        List<Step> steps = new ArrayList<>();
+        steps.add(new Step(petName + " used " + m.name + "!", () -> startPetAnim(moveIndex, m)));
+        if (m.power <= 0) {
+            if (PetState.has(PetSpecies.GOTEN)) {   // PASSIVE: PLAYFUL: both ATK and DEF
+                statChange(steps, true, 0, +1);
+                statChange(steps, true, 1, +1);
+            } else statChange(steps, true, rng.nextBoolean() ? 0 : 1, +1);
+            insert(steps);
+            return;
+        }
+        // the main enemy, or the glitch (half the time, while both stand)
+        final Enemy foe = enemyAlive() ? (glitchAlive() && rng.nextBoolean() ? glitch : enemy) : glitch;
+        if (foe == null) { insert(steps); return; }
+        TurnHistoryScreen.Entry log = turnHistoryScreen.beginBattleLog(TurnHistoryScreen.Actor.PLAYER, m.name, foe.getCurrentHP());
+        if (rng.nextFloat() >= PET_ACCURACY) {
+            steps.add(new Step(petName + " missed!", null));
+            insert(steps);
+            return;
+        }
+        float petAtk = PetState.petAtk(pet), foeDef = foe.getBaseDEF();
+        if (PetState.has(PetSpecies.SUPER_BUU_GOTENKS)) petAtk = Math.max(petAtk, foe.getBaseATK());   // PASSIVE: STOLEN POWER
+        if (PetState.has(PetSpecies.FRIEZA)) foeDef *= 0.5f;                                           // PASSIVE: DEATH BEAM
+        double raw = Balance.damage(pet.level, m.power / 100.0, petAtk, foeDef) * Balance.roll(rng);
+        if (!showOffUsed && PetState.has(PetSpecies.KID_TRUNKS)) { raw *= PetState.SHOW_OFF_MULT; showOffUsed = true; }   // PASSIVE: SHOW-OFF
+        if (PetState.has(PetSpecies.MYSTIC_GOHAN)) raw *= PetState.UNLOCKED_MULT;                                        // PASSIVE: UNLOCKED
+        if (PetState.has(PetSpecies.SSJ_KID_TRUNKS) && foe.getCurrentHP() < foe.getMaxHP() * PetState.BUSTER_HP) raw *= PetState.BUSTER_MULT;   // PASSIVE: FINISH BUSTER
+        int dmg = Math.max(1, (int) Math.round(raw));
+        steps.add(new Step("It hit " + nameOf(foe) + " for " + dmg + " damage!", () -> dealTo(foe, dmg, log)));
+        steps.add(new Step(null, this::checkEnd));
+        if (PetState.has(PetSpecies.SSJ_GOTEN) && rng.nextFloat() < PetState.SPARK_CHANCE)   // PASSIVE: SPARK
+            steps.add(new Step(nameOf(foe) + " is stunned!", () -> { if (foe == glitch) glitchStunned = true; else enemyStunned = true; }));
+        if (PetState.has(PetSpecies.SSJ_TEEN_GOHAN) && rng.nextFloat() < PetState.MASENKO_CHANCE)   // PASSIVE: MASENKO
+            statChange(steps, foe, 1, -1, -STAGE_SIZE);
+        insert(steps);
+    }
+
+    private static final float PET_ACCURACY = 0.95f;   // BALANCE: PETS
+
+    // PETS: the pet's animation for a move. Ordinary pets hop; DRAGON EGG pets play their sheet: a melee hit, their power-up
+    // aura (support moves), a ki blast (their 3rd move) or their beam (their 4th move)
+    private void startPetAnim(int moveIndex, PetSpecies.Move m) {
+        petHop = PET_HOP;
+        if (pet == null || !PetArt.hasAnim(pet.species)) return;
+        if (m.power <= 0) { petAnim = ANIM_AURA; petAnimLen = 48; petHop = 0; }
+        else if (moveIndex == 3) { petAnim = ANIM_BEAM; petAnimLen = 56; petHop = 0; }
+        else if (moveIndex == 2) { petAnim = ANIM_BLAST; petAnimLen = 36; petHop = 0; }
+        else { petAnim = ANIM_MELEE; petAnimLen = MELEE_GO + PetArt.ATK_FRAMES * MELEE_HIT + MELEE_GO; petHop = 0; }   // flies in, combo, flies back
+        petAnimT = petAnimLen;
     }
 
     // ---------------------------------------------------------------- stat changes (shared by your moves and the enemy's)
@@ -775,6 +1070,10 @@ public class PlayBattleScreen extends Screen {
         String who = onPlayer ? playerName : nameOf(foe);
         String name = STAT_NAMES[stat];
         boolean up = delta > 0;
+        if (onPlayer && !up && PetState.has(PetSpecies.KID_BUU)) {   // PASSIVE: UNSTOPPABLE
+            steps.add(new Step("KID BUU WON'T LET " + who + "'s " + name + " FALL!", null));
+            return;
+        }
         int next = stages[idx] + delta;
         if (next > MAX_STAGE || next < -MAX_STAGE) {
             steps.add(new Step(who + "'s " + name + " won't go any " + (up ? "higher" : "lower") + "!", null));
@@ -800,6 +1099,10 @@ public class PlayBattleScreen extends Screen {
             player.setCurrentHP(player.getMaxHP());   // BALANCE: now really fills gear HP too (Player.setCurrentHP fix)
             log.hit(0, player.getCurrentHP());   // no damage, but the HP column shows the HP after the heal
         }));
+        if (PetState.has(PetSpecies.GOKU)) {   // PASSIVE: SAIYAN APPETITE
+            steps.add(new Step("A GOOD MEAL! " + playerName + " FEELS STRONGER!", null));
+            statChange(steps, true, 0, +1);
+        }
         insert(steps);
     }
 
@@ -813,7 +1116,8 @@ public class PlayBattleScreen extends Screen {
             return;
         }
         runAttempts++;
-        boolean escaped = BattleMath.runEscapes(Math.round(playerSpd()), Math.round(enemy.getBaseSPD()), runAttempts, rng);
+        boolean escaped = PetState.has(PetSpecies.THORN_HARE)   // PASSIVE: BRAMBLE RUN (bosses were refused above)
+                || BattleMath.runEscapes(Math.round(playerSpd()), Math.round(enemy.getBaseSPD()), runAttempts, rng);
         if (escaped) {
             steps.add(new Step(playerName + " has fled!", () -> playerSprite.setPose(BattleSprites.BattleSprite.Pose.FLEE)));
             steps.add(new Step(null, () -> {
@@ -925,6 +1229,20 @@ public class PlayBattleScreen extends Screen {
             insert(steps);
             return;
         }
+        if (PetState.has(PetSpecies.DRIFTING_CAT) && rng.nextFloat() < PetState.WEIGHTLESS_CHANCE) {   // PASSIVE: WEIGHTLESS
+            steps.add(new Step(playerName + " FLOATS OUT OF THE WAY!", null));
+            enemyEffects(steps, move, false);
+            insert(steps);
+            return;
+        }
+        if (PetState.has(PetSpecies.VOID_GATE) && rng.nextFloat() < PetState.OPEN_DOOR_CHANCE) {   // PASSIVE: THE OPEN DOOR
+            int back = Math.max(1, Math.round(Balance.damage(enemyLevel, move.multiplier(), enemy.getBaseATK(), enemy.getBaseDEF()) * Balance.roll(rng)));
+            steps.add(new Step("THE ATTACK FALLS THROUGH THE OPEN DOOR...", null));
+            steps.add(new Step("...AND HITS " + enemyName + " FOR " + back + "!", () ->
+                    dealTo(enemy, back, turnHistoryScreen.beginBattleLog(TurnHistoryScreen.Actor.PLAYER, "DOOR", enemy.getCurrentHP()))));
+            insert(steps);
+            return;
+        }
         if (rng.nextFloat() < BattleMath.dodgeChance(playerSpd(), enemy.getBaseSPD(), move.accuracy())) {   // BALANCE: DODGE FIX
             steps.add(new Step(playerName + " dodged!", null));
             enemyEffects(steps, move, false);
@@ -945,7 +1263,12 @@ public class PlayBattleScreen extends Screen {
             if (bossCrit) dmgF *= Dabbah.CRIT_MULTIPLIER;
             boolean blocked = rng.nextDouble() < BattleMath.blockChance(inventory);
             if (blocked) dmgF *= (float) (1 - BattleMath.blockAmount(inventory));
+            if (PetState.has(PetSpecies.HORNED_FIEND)) dmgF *= 1f + PetState.PACT_TAKE;   // PASSIVE: PACT's price
+            if (PetState.has(PetSpecies.FAT_BUU)) dmgF *= 1f - PetState.RUBBER_CUT;        // PASSIVE: RUBBER BODY
+            boolean coiled = !coilUsed && PetState.has(PetSpecies.MARSH_SERPENT);         // PASSIVE: COIL
+            if (coiled) { dmgF *= 0.5f; coilUsed = true; }
             final int hit = Math.max(1, Math.round(dmgF));
+            if (coiled) steps.add(new Step("MARSH SERPENT COILS AROUND " + playerName + "!", null));
             dmg = hit;
             final boolean firstHit = h == 0;   // GEAR WEAR: the armor wears once per enemy attack that lands, not once per hit of a combo
             steps.add(new Step((bossCrit ? "A critical hit! " : "") + enemyName + " hit for " + hit + " damage!", () -> {
@@ -953,7 +1276,8 @@ public class PlayBattleScreen extends Screen {
                 if (bossCrit) finalBoss.critImpact();   // CINEMATIC
                 if (firstHit) gearWear.wearArmor();     // GEAR WEAR
                 dealt[0] += hit;
-                if (!testMode) player.applyDamage(hit);   // GLITCH TEST MODE: the knight can't be hurt
+                if (!testMode) hurtKnight(hit);   // GLITCH TEST MODE: the knight can't be hurt   // PASSIVE: QUIET
+                afterKnightHit(hit);   // PASSIVE: PROTECTIVE RAGE, ELECTRIC AURA
                 log.hit(hit, player.getCurrentHP());
                 playerSprite.setPose(BattleSprites.BattleSprite.Pose.HURT);
             }));
@@ -1134,8 +1458,10 @@ public class PlayBattleScreen extends Screen {
         goldSum += EnchantEffects.goldBonus(inventory, goldSum);   // ENCHANT: Looting on the equipped sword adds a share of the gold
         final int xp = xpSum, gold = goldSum;   // GLITCH: final copies, the lambdas below can only use final values
         // GLITCH: each enemy's "down" line is said once, whichever fell first
-        if (finalBoss != null) say("DABBAH COLLAPSES AND SINKS BACK INTO THE EARTH...", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));   // FINAL BOSS
-        else if (!enemyFaintSaid) say(enemyName + " fainted!", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));
+        if (finalBoss != null) {   // FINAL BOSS
+            say("DABBAH COLLAPSES AND SINKS BACK INTO THE EARTH...", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));
+            if (PetState.unlockWorld(PetSpecies.DRAGON)) say("THE PET KEEPER HAS A NEW EGG: THE DRAGON EGG!", null);   // PETS
+        } else if (!enemyFaintSaid) say(enemyName + " fainted!", () -> enemySprite.setPose(BattleSprites.BattleSprite.Pose.FAINT));
         if (glitch != null && !glitchCollapseSaid) script.addLast(glitchStep("THE STATIC COLLAPSES.", null));
         say(playerName + " gained " + xp + " EXP!", () -> {
             int before = player.getLevel();
@@ -1163,7 +1489,24 @@ public class PlayBattleScreen extends Screen {
                 targetXp = xpFraction();
             }
         });
-        if (gold > 0) say("FOUND " + gold + " GOLD!", null);
+        if (gold > 0) say("FOUND " + Player.goldGain(gold) + " GOLD!", null);   // BALANCE: what addGold really pays (x GOLD_MULT)
+        // LOOT: a random sword, bow, shield or armor from this world's loot pool (always from a boss)
+        if (boss || finalBoss != null || rng.nextDouble() < LootDrops.DROP_CHANCE) {
+            LootDrops.Drop drop = LootDrops.roll(world.ordinal() + 1, rng);
+            if (drop != null) {
+                if (inventory.canAddItems(1)) say(enemyName + " DROPPED " + drop.name + "!", () -> inventory.addItem(drop.item));
+                else say(enemyName + " DROPPED " + drop.name + ", BUT YOUR PACK IS FULL.", null);
+            }
+        }
+        // PASSIVE: SCAVENGER (bonus gold) and NAPS IN SPACE (a heal after the win)
+        if (gold > 0 && PetState.has(PetSpecies.SOOT_KITTEN) && rng.nextFloat() < PetState.SCAVENGER_CHANCE) {
+            int extra = Math.max(1, Math.round(gold * PetState.SCAVENGER_SHARE));
+            say("SOOT KITTEN SCAVENGED " + Player.goldGain(extra) + " MORE GOLD!", () -> player.addGold(extra));
+        }
+        if (PetState.has(PetSpecies.VOID_CAT)) {
+            say("VOID CAT CURLS UP. " + playerName + " RESTS.", () ->
+                    player.setCurrentHP(Math.min(player.getMaxHP(), player.getCurrentHP() + player.getMaxHP() * PetState.NAP_HEAL)));
+        }
         giveItemXp(xp);   // BALANCE
         script.addLast(new Step(null, () -> finish(Battle.BattleResult.VICTORY)));
     }
@@ -1231,6 +1574,7 @@ public class PlayBattleScreen extends Screen {
             }
             drawShadow(g, playerFootX(), playerFootY(), 190, 28);
             playerSprite.draw(gh, playerFootX(), playerFootY(), tick);
+            drawPet(gh);   // PETS: the fighting pet, to the knight's right
         }
 
         drawEnemyPlate(gh);
@@ -1243,6 +1587,7 @@ public class PlayBattleScreen extends Screen {
             g.fillPolygon(new int[] { ax - 10, ax + 10, ax }, new int[] { ay, ay, ay + 14 }, 3);
         }
         drawTextBox(gh);
+        if (phase == Phase.PET_MOVE && pet != null) drawPetMoves(gh);   // PETS: the pet's 4 moves
         inventoryDisplayScreen.draw(gh);
         optionScreen.draw(gh);
         abilityScreen.draw(gh);
@@ -1271,6 +1616,154 @@ public class PlayBattleScreen extends Screen {
         }
         g.setStroke(new BasicStroke(1));   // the engine's drawRectangle leaves its stroke width behind, so put it back
     }
+
+    // PETS: the fighting pet and its name and level over it. It hops toward the enemy when it acts.
+    private void drawPet(GraphicsHandler gh) {
+        if (pet == null) return;
+        Graphics2D g = gh.getGraphics();
+        int scale = 4, size = PetArt.SIZE * scale;
+        int cx = playerFootX() + 170, fy = playerFootY();
+        float k = petHop > 0 ? (float) Math.sin(Math.PI * (PET_HOP - petHop) / PET_HOP) : 0f;
+        int hop = Math.round(k * 22), lunge = Math.round(k * 26);
+        drawShadow(g, cx, fy, 96 - hop, 16);
+        java.awt.image.BufferedImage im = PetArt.pet(pet.species, (tick / 24) % 2);
+        int px = cx - size / 2 + lunge, py = fy - size + 10 - hop;
+        if (PetArt.hasAnim(pet.species)) {   // DRAGON EGG: real frames from its sheet
+            drawDragonPet(g, cx, fy, size, k, px, py);
+            String tag = petName + " LV" + pet.level;
+            BattleUI.shadowText(gh, tag, cx - BattleUI.textW(tag, 1) / 2, fy - size - 2, 1, BattleUI.WHITE);
+            return;
+        }
+        g.drawImage(im, px, py, size, size, null);
+        // the ATTACK: at the top of its lunge the pet flashes white and a spark bursts in front of it
+        if (k > 0.55f) {
+            Composite oc = g.getComposite();
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.min(1f, (k - 0.55f) * 2.2f)));
+            g.drawImage(PetArt.flash(pet.species), px, py, size, size, null);
+            g.setComposite(oc);
+            int sx = px + size - 8, sy = py + size / 2, r = Math.round(6 + k * 10);
+            g.setColor(new Color(255, 240, 160));
+            for (int a = 0; a < 8; a++) {
+                double ang = a * Math.PI / 4 + tick * 0.2;
+                g.fillRect(sx + (int) (Math.cos(ang) * r) - 2, sy + (int) (Math.sin(ang) * r) - 2, 4, 4);
+            }
+        }
+        String tag = petName + " LV" + pet.level;
+        BattleUI.shadowText(gh, tag, cx - BattleUI.textW(tag, 1) / 2, fy - size - 2, 1, BattleUI.WHITE);
+    }
+
+    // PETS: a DRAGON EGG pet. k = the hop curve (melee only); px, py = where its 64 x 64 frame goes
+    private void drawDragonPet(Graphics2D g, int cx, int fy, int size, float k, int px, int py) {
+        PetSpecies sp = pet.species;
+        int t = petAnimLen - petAnimT;                      // frames since the move started
+        float p = petAnimLen > 0 ? t / (float) petAnimLen : 1f;
+        Color ki = PetArt.kiColor(sp);
+        int restY = fy - size + 10;
+        java.awt.image.BufferedImage im;
+        switch (petAnim) {
+            case ANIM_MELEE: {   // dashes up to the enemy, throws its 3 punch frames there, then flies back
+                int strikeEnd = MELEE_GO + PetArt.ATK_FRAMES * MELEE_HIT;
+                float go = t < MELEE_GO ? t / (float) MELEE_GO : t < strikeEnd ? 1f : Math.max(0f, 1f - (t - strikeEnd) / (float) MELEE_GO);
+                go = go * go * (3 - 2 * go);   // ease in and out
+                int homeX = cx, homeY = restY + size / 2;                     // the middle of its frame at rest
+                int hitX = petTargetX() - 70, hitY = petTargetY();           // just in front of the enemy
+                int mx = Math.round(homeX + (hitX - homeX) * go), my = Math.round(homeY + (hitY - homeY) * go);
+                boolean striking = t >= MELEE_GO && t < strikeEnd;
+                int hitT = striking ? (t - MELEE_GO) % MELEE_HIT : 99;        // ticks into the current hit
+                if (striking) im = PetArt.frame(sp, PetArt.F_ATK + (t - MELEE_GO) / MELEE_HIT);   // the sheet's combo, hit by hit
+                else im = PetArt.frame(sp, t < MELEE_GO ? PetArt.F_FLY : PetArt.F_IDLE);          // flying in, then home
+                int fx = mx - size / 2, fyy = my - size / 2;
+                if (!striking && go > 0.05f) {   // a faint trail behind it while it flies
+                    Composite oc = g.getComposite();
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.3f));
+                    int bx = Math.round(homeX + (hitX - homeX) * go * 0.8f) - size / 2, by = Math.round(homeY + (hitY - homeY) * go * 0.8f) - size / 2;
+                    g.drawImage(im, bx, by, size, size, null);
+                    g.setComposite(oc);
+                }
+                g.drawImage(im, fx, fyy, size, size, null);
+                if (hitT < 2) {   // each hit lands: a white flash and a spark on the enemy
+                    Composite oc = g.getComposite();
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.7f));
+                    g.drawImage(PetArt.flashOf(im), fx, fyy, size, size, null);
+                    g.setComposite(oc);
+                    int sx = petTargetX() - 30, sy = petTargetY(), r = 14;
+                    g.setColor(new Color(255, 240, 160));
+                    for (int a = 0; a < 8; a++) {
+                        double ang = a * Math.PI / 4 + tick * 0.2;
+                        g.fillRect((sx + (int) (Math.cos(ang) * r) - 3) & ~1, (sy + (int) (Math.sin(ang) * r) - 3) & ~1, 6, 6);
+                    }
+                }
+                return;
+            }
+            case ANIM_AURA:   // power up: the sheet's aura frames, or (no aura on its sheet) a flickering one in its ki colour
+                if (PetArt.hasAura(sp)) im = PetArt.frame(sp, PetArt.F_AURA + (t / 5) % 3);
+                else {   // pixel flames in its ki colour, drawn 2x like the sprite
+                    im = PetArt.frame(sp, PetArt.F_IDLE);
+                    g.drawImage(PetArt.codeAura(sp, t), cx - size / 2, restY, size, size, null);
+                }
+                g.drawImage(im, cx - size / 2, restY, size, size, null);
+                return;
+            case ANIM_BLAST: {   // the blast pose, then the sheet's ki ball (or a pixel one) flies at the enemy
+                im = PetArt.frame(sp, PetArt.F_BLAST);
+                g.drawImage(im, cx - size / 2, restY, size, size, null);
+                if (p > 0.25f) {
+                    float q = Math.min(1f, (p - 0.25f) / 0.6f);
+                    int[] hand = PetArt.handPoint(sp);
+                    int sx = cx - size / 2 + hand[0] * size / PetArt.RES, sy = restY + hand[1] * size / PetArt.RES, ex = petTargetX(), ey = petTargetY();
+                    int bx = Math.round(sx + (ex - sx) * q), by = Math.round(sy + (ey - sy) * q);
+                    java.awt.image.BufferedImage ball = q >= 1f ? PetArt.pixelBall(ki, 11 + (t % 4 < 2 ? 0 : 1)) : PetArt.kiBall(sp);   // it bursts on the enemy
+                    drawPixelRotated(g, ball, ball.getWidth() / 2, ball.getHeight() / 2, Math.atan2(ey - sy, ex - sx), bx, by, 1f);
+                }
+                return;
+            }
+            case ANIM_BEAM: {   // the fighter stays upright; the beam grows from his hands at the enemy, in sprite pixels
+                int sc = size / PetArt.RES, left = cx - size / 2, tx = petTargetX(), ty = petTargetY();
+                float fade = p > 0.8f ? (1f - p) / 0.2f : 1f;
+                java.awt.image.BufferedImage fighter = PetArt.beamFighter(sp);
+                int hx, hy;
+                if (fighter != null) {   // the sheet's firing frame (feet on the pet's line)
+                    int bh = fighter.getHeight(), by = restY + size - bh * sc;
+                    g.drawImage(fighter, left, by, fighter.getWidth() * sc, bh * sc, null);
+                    hx = left + fighter.getWidth() * sc;
+                    hy = by + PetArt.beamMidY(sp) * sc;
+                } else {                 // no beam on its sheet: the pointing pose, the beam from its hand
+                    g.drawImage(PetArt.frame(sp, PetArt.F_BLAST), left, restY, size, size, null);
+                    int[] hand = PetArt.handPoint(sp);
+                    hx = left + hand[0] * sc;
+                    hy = restY + hand[1] * sc;
+                }
+                int full = (int) (Math.hypot(tx - hx, ty - hy) / sc) + 10;   // sprite pixels to the enemy
+                int len = Math.max(8, full * Math.min(1000, Math.round(Math.min(1f, p / 0.3f) * 1000)) / 1000);
+                java.awt.image.BufferedImage body = PetArt.beamBody(sp, len);
+                drawPixelRotated(g, body, 0, fighter != null ? PetArt.beamMidY(sp) : body.getHeight() / 2, Math.atan2(ty - hy, tx - hx), hx, hy, Math.max(0f, fade));
+                return;
+            }
+            default:
+                g.drawImage(PetArt.pet(sp, (tick / 24) % 2), px, py, size, size, null);
+        }
+    }
+
+    // PETS: draws a sprite-resolution picture turned by `ang` around its point (px, py), then blows it up 2x with hard
+    // pixels, so a turned beam is still made of the same big pixels as the sprites. (sx, sy) = where that point goes on screen.
+    private void drawPixelRotated(Graphics2D g, java.awt.image.BufferedImage img, int px, int py, double ang, int sx, int sy, float alpha) {
+        int d = (int) Math.ceil(Math.hypot(img.getWidth(), img.getHeight())) + 2;
+        java.awt.image.BufferedImage buf = new java.awt.image.BufferedImage(d * 2, d * 2, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        Graphics2D b = buf.createGraphics();
+        b.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        b.rotate(ang, d, d);
+        b.drawImage(img, d - px, d - py, null);
+        b.dispose();
+        int sc = PetArt.SIZE * 4 / PetArt.RES;   // the pets' scale on the battle screen (2)
+        Composite oc = g.getComposite();
+        if (alpha < 1f) g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.drawImage(buf, sx - d * sc, sy - d * sc, d * 2 * sc, d * 2 * sc, null);
+        g.setComposite(oc);
+    }
+
+    // PETS: where a DRAGON EGG pet's ki blasts and beams aim: the middle of the enemy (it steps aside when the glitch appears)
+    private int petTargetX() { return glitch != null && glitchRevealed ? enemyFootX() - 80 : enemyFootX(); }
+    private int petTargetY() { return enemyFootY() - 80; }
 
     // a soft dark shadow under a fighter so it does not float
     private void drawShadow(Graphics2D g, int cx, int cy, int w, int h) {
@@ -1344,7 +1837,7 @@ public class PlayBattleScreen extends Screen {
     // the narration box: half width while a menu is open, full width while text is playing
     private void drawTextBox(GraphicsHandler gh) {
         int y = BattleUI.barTop(), h = 96;   // a compact box; the space under it is left empty so the backdrop shows
-        boolean menuOpen = phase == Phase.COMMAND || phase == Phase.ABILITY || phase == Phase.INFO || phase == Phase.CONFIRM_RUN;
+        boolean menuOpen = phase == Phase.COMMAND || phase == Phase.ABILITY || phase == Phase.INFO || phase == Phase.CONFIRM_RUN || phase == Phase.PET_MOVE;
         int x = BattleUI.boxX(), w = menuOpen ? BattleUI.boxW() : BattleUI.W() - 2 * x;
         if (phase == Phase.SCRIPT && messageGlitchy && !message.isEmpty()) { drawGlitchTextBox(gh, x, y, w, h); return; }   // GLITCH
         if (dark()) darkBox(gh, x, y, w, h, 11); else BattleUI.box(gh, x, y, w, h);   // GLITCH: black in a glitch battle
@@ -1369,6 +1862,7 @@ public class PlayBattleScreen extends Screen {
             case ABILITY: case INFO: text = hint; break;
             case CONFIRM_RUN: text = "RUN FROM THE FIGHT?"; break;
             case TARGET: text = "HIT WHICH ONE?  LEFT / RIGHT, THEN ENTER.  B: BACK"; break;   // GLITCH
+            case PET_MOVE: text = "WHAT WILL " + petName + " DO?  (B: BACK)"; break;   // PETS
             default: text = message;
         }
         List<String> lines = BattleUI.wrap(text, maxChars);

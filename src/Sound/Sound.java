@@ -14,6 +14,8 @@ public class Sound {
     public static final int BATTLE_MUSIC = 3;
     public static final int WORLD2_MUSIC = 4;
     public static final int SWORD = 5;
+    public static final int WORLD3_MUSIC = 6;
+    public static final int WORLD4_MUSIC = 7;
 
     //When adding in a sound found file add the name to the list below
     private static final String[] FILES = {
@@ -22,7 +24,9 @@ public class Sound {
             "Player_Die",    // PLAYER DIES = 2
             "Battle_Music",  // MUSIC FOR BATTLES = 3
             "World2Music",   // WORLD 2 MUSIC = 4
-            "Sword"           // SWORD = 5
+            "Sword",          // SWORD = 5
+            "World3Music",   // WORLD 3 MUSIC = 6 (the ash: drone, music box, slow heartbeat)
+            "World4Music"    // WORLD 4 MUSIC = 7 (Dabbah's Hollow: drums, choir, tolling bell)
     };
 
     private Clip clip;

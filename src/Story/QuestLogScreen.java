@@ -16,7 +16,7 @@ import java.util.List;
 //             where, its story, each objective (done ones ticked, the current one in gold) and the reward
 //   STANDING  your standing with the Concord, the Hollow Chorus and the Kept Grove (-5 to +5), what each word means,
 //             and every choice you have made so far
-//   TABLETS   the hieroglyph tablets of Worlds 1-3 and how many pieces you have; ENTER reads a finished one
+//   TABLETS   the hieroglyph tablets of Worlds 1-4 and how many pieces you have; ENTER reads a finished one
 // Q or ESC closes it. Styled like the Codex of Beasts.
 public final class QuestLogScreen {
     private boolean open, wasOpen;
@@ -75,18 +75,20 @@ public final class QuestLogScreen {
             if (up) choiceScroll = Math.max(0, choiceScroll - 1);
             if (down) choiceScroll = Math.min(Math.max(0, StoryState.choices().size() - 6), choiceScroll + 1);
         } else {
-            if (up) tabletSel = (tabletSel + 2) % 3;
-            if (down) tabletSel = (tabletSel + 1) % 3;
+            if (up) tabletSel = (tabletSel + 3) % 4;
+            if (down) tabletSel = (tabletSel + 1) % 4;
             if (enter && StoryState.pieceCount(tabletSel + 1) > 0) return tabletSel + 1;
         }
         return 0;
     }
 
-    // the quests the knight knows about: started or finished, main quests first
+    // the quests the knight knows about: started or finished, newest world first, then main quests before side quests
     private static List<Quest> shown() {
         List<Quest> out = new ArrayList<>();
-        for (Quest q : Quest.all()) if (q.main && StoryState.started(q.id)) out.add(q);
-        for (Quest q : Quest.all()) if (!q.main && StoryState.started(q.id)) out.add(q);
+        for (int w = 4; w >= 1; w--) {
+            for (Quest q : Quest.all()) if (q.world == w && q.main && StoryState.started(q.id)) out.add(q);
+            for (Quest q : Quest.all()) if (q.world == w && !q.main && StoryState.started(q.id)) out.add(q);
+        }
         return out;
     }
 
@@ -128,12 +130,16 @@ public final class QuestLogScreen {
             BattleUI.text(gh, "TALK TO PEOPLE WITH A GOLD ! OVER THEIR HEADS.", lx, ly + 28, 1, DIM);
             return;
         }
-        boolean mainHead = false, sideHead = false;
+        // a header for every world's main and side quests; the list scrolls so the selected quest stays in view
+        int rows = Math.max(4, (h - 96 - 110) / 24);
+        int first = Math.max(0, Math.min(selected - rows + 2, qs.size() - rows));
+        String head = null;
         int y = ly;
-        for (int i = 0; i < qs.size(); i++) {
+        if (first > 0) BattleUI.text(gh, "^ " + first + " MORE", lx + lw - BattleUI.textW("^ " + first + " MORE", 1), ly - 14, 1, GOLD);
+        for (int i = first; i < qs.size() && i < first + rows; i++) {
             Quest q = qs.get(i);
-            if (q.main && !mainHead) { BattleUI.text(gh, "MAIN QUESTS - WORLD 1", lx, y, 1, MAIN); y += 16; mainHead = true; }
-            if (!q.main && !sideHead) { y += 6; BattleUI.text(gh, "SIDE QUESTS - WORLD 1", lx, y, 1, SIDE); y += 16; sideHead = true; }
+            String hd = (q.main ? "MAIN QUESTS - WORLD " : "SIDE QUESTS - WORLD ") + q.world;
+            if (!hd.equals(head)) { if (head != null) y += 6; BattleUI.text(gh, hd, lx, y, 1, q.main ? MAIN : SIDE); y += 16; head = hd; }
             boolean sel = i == selected, done = StoryState.done(q.id);
             if (sel) gh.drawFilledRectangleWithBorder(lx - 4, y - 4, lw + 8, 18, new Color(70, 52, 24), FRAME, 1);
             BattleUI.text(gh, done ? "+" : (q.main ? "!" : "?"), lx, y, 1, done ? DONE : (q.main ? MAIN : SIDE));
@@ -141,6 +147,8 @@ public final class QuestLogScreen {
             BattleUI.text(gh, t, lx + 14, y, 1, done ? DONE : TEXT);
             y += 20;
         }
+        int below = qs.size() - first - rows;
+        if (below > 0) BattleUI.text(gh, "v " + below + " MORE", lx, y + 2, 1, GOLD);
         drawQuestDetail(gh, qs.get(Math.min(selected, qs.size() - 1)), w, h);
     }
 
@@ -209,19 +217,20 @@ public final class QuestLogScreen {
     }
 
     private void drawTablets(GraphicsHandler gh, int w, int h) {
-        String[] names = { "WORLD 1 - THE SENTENCE", "WORLD 2 - ???", "WORLD 3 - ???" };
+        String[] names = { "WORLD 1 - THE SENTENCE", "WORLD 2 - ???", "WORLD 3 - ???", "WORLD 4 - ???" };
+        String[] found = { "WORLD 1 - THE SENTENCE", "WORLD 2 - THE BREAKING", "WORLD 3 - THE VERDICT", "WORLD 4 - THE RECKONING" };
         int x = 50, y = 96, cw = w - 100;
-        for (int i = 0; i < 3; i++) {
-            int n = StoryState.pieceCount(i + 1), by = y + i * 104;
+        for (int i = 0; i < 4; i++) {   // four rows, a little shorter so World 4 fits
+            int n = StoryState.pieceCount(i + 1), by = y + i * 84;
             boolean sel = i == tabletSel;
-            gh.drawFilledRectangleWithBorder(x, by, cw, 94, sel ? new Color(46, 36, 22) : new Color(24, 20, 20), sel ? FRAME : IRON, 2);
-            TabletScreen.drawThumbnail(gh, i + 1, x + 10, by + 8, 120, 78);
-            String title = i == 0 ? names[0] : n > 0 ? (i == 1 ? "WORLD 2 - THE BREAKING" : "WORLD 3 - THE VERDICT") : names[i];
-            BattleUI.shadowText(gh, title, x + 146, by + 14, 2, n == 6 ? GOLD : TEXT);
-            BattleUI.text(gh, "PIECES " + n + "/6" + (n == 6 ? "  -  COMPLETE" : ""), x + 146, by + 42, 1, n == 6 ? GOLD : DIM);
+            gh.drawFilledRectangleWithBorder(x, by, cw, 76, sel ? new Color(46, 36, 22) : new Color(24, 20, 20), sel ? FRAME : IRON, 2);
+            TabletScreen.drawThumbnail(gh, i + 1, x + 10, by + 6, 96, 64);
+            String title = i == 0 || n > 0 ? found[i] : names[i];
+            BattleUI.shadowText(gh, title, x + 122, by + 10, 2, n == 6 ? GOLD : TEXT);
+            BattleUI.text(gh, "PIECES " + n + "/6" + (n == 6 ? "  -  COMPLETE" : ""), x + 122, by + 36, 1, n == 6 ? GOLD : DIM);
             String hint = n == 6 ? "ENTER: READ THE CARVING" : n > 0 ? "ENTER: LOOK AT THE PIECES" :
                     i == 0 ? "PIECES ARE HIDDEN IN QUESTS AND SECRETS. THE KEYSTONE IS THE BOSS'S." : "NOT YET FOUND.";
-            BattleUI.text(gh, hint, x + 146, by + 60, 1, DIM);
+            BattleUI.text(gh, hint, x + 122, by + 52, 1, DIM);
         }
     }
 }

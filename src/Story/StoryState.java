@@ -30,7 +30,7 @@ public final class StoryState {
     private static final Set<String> flags = new LinkedHashSet<>();
     private static final Map<String, Integer> counters = new HashMap<>();
     private static final int[] standing = new int[3];
-    private static final boolean[][] pieces = new boolean[4][PIECES];
+    private static final boolean[][] pieces = new boolean[5][PIECES];   // [world 1-4][piece]
     private static final List<String> choiceLog = new ArrayList<>();
 
     // ---------------------------------------------------------------- a new game

@@ -19,6 +19,7 @@ import Item.Sword.World1.RustedShortSword;
 import Item.Sword.World1.WraithboneSaber;
 import Item.Sword.World2.BaronsBroadsword;
 import Game.PlayerData;
+import Game.PlayTest;
 import Level.*;
 import Maps.BlankMap;
 import Maps.GuildHallMap;
@@ -78,6 +79,13 @@ import Survival.SurvivalResult;
 import Story.StoryDirector;
 import Story.StoryHost;
 import Story.StoryState;
+import Environment.DayNightCycle;
+import Environment.Weather;
+import Pets.PetHost;
+import Pets.PetKeeperNPC;
+import Pets.PetMenu;
+import Pets.PetState;
+import Pets.PetSpecies;
 
 
 // This class is for when the RPG game is actually being played
@@ -86,18 +94,25 @@ import Story.StoryState;
 // BALANCE CHANGES (search for "BALANCE:"): FIX the knight being rebuilt at level 1 on every map change (onMapChange),
 // full HP after every battle (onBattleEnd), random enemies spawning near the knight's level (checkRandomEncounter), and
 // World 4 fights inside Dabbah's Hollow (Balance.WORLD4_ZONE of the World 1 map).
-// GLITCH CHANGES (search for "GLITCH:"): double battles (startBattle with a companion), and the T test key.
+// GLITCH CHANGES (search for "GLITCH:"): double battles (startBattle with a companion).
 // WORLD MAP CHANGES (search for "WORLD MAP"): the M key opens WorldMapScreen; the WORLD_MAP state; travelTo()/closeWorldMap()
 // and the getters the map screen reads.
 // FINAL BOSS CHANGES (search for "FINAL BOSS:"): the Dabbah fight skips the encounter cut-scene (startBattle).
-// CINEMATIC CHANGES (search for "CINEMATIC:"): the Dabbah test key is now G (was P). Test mode holds Dabbah at 1 HP, so every
-// hit ends a form and plays its cinematic (the K key is gone).
+// TEST KEYS REMOVED: the T (glitch double battle), G (Dabbah test fight) and 4 (jump to World 4) keys, infinite gold,
+// every egg unlocked from the start, and the test items in the starting inventory are gone. The PLAY TEST option on the
+// title screen (Game.PlayTest) is the way to try the whole game quickly now.
+// DAY/NIGHT CHANGES (search for "DAY/NIGHT:"): a 20-minute day that runs while exploring (Environment.DayNightCycle), night
+// darkness with a light around the knight, a clock in the top-right corner, per-world weather (Environment.Weather), a few
+// more random encounters at night, and the time of day saved with the game.
+// PETS CHANGES (search for "PETS:"): the O key opens the pet screen (P is the pause menu) (pets, the pet index, synergies); the Pet Keeper stands in
+// every guild hall (eggs and luck); a world's egg unlocks when the knight first reaches it; the fighting pet
+// follows the knight; the pets' GOLD bonus is added after a won battle; pets are saved with the game (SaveData.pets).
 // STORY CHANGES (search for "STORY:"): the World 1 story (package Story). StoryDirector runs the conversations with the story
 // characters (World1Map places them), the quests, choices and faction standing, the quest journal (Q) and the hieroglyph
 // tablets; while one of those is open the world waits. Battles report wins (kill quests) and story fights back to it,
 // entering a named place can move a quest on, and the story is saved with the game (SaveData.story).
 public class PlayLevelScreen extends Screen implements GameListener, BattleListener, ShopOpener, BlacksmithOpener,
-        ChestOpener, StoryHost, EnchantOpener {
+        ChestOpener, StoryHost, EnchantOpener, PetHost {
     protected ScreenCoordinator screenCoordinator;
     protected Map map;
     protected Player player;
@@ -148,7 +163,6 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private boolean pendingBoss;
     private BattleWorld pendingWorld;
     private Enemy pendingCompanion;   // GLITCH: the second enemy of a double battle (null = 1-vs-1)
-    private boolean pendingTest;      // GLITCH: TEST ONLY. The T key's battle: the knight takes no damage, every move unlocked
     private NamedLocations.Place lastPlace;     // the last named location the player was in (null until he enters one)
     private int bannerTimer;                    // frames left of the "place name" banner
     private boolean bannerNew;                 // the banner is for a newly discovered place
@@ -162,6 +176,14 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private StoryDirector story;
     private String storyBattleTag, battleEnemyName, battlePlace;
 
+    // DAY/NIGHT: the world's clock and weather (they live here, not on the map, so they carry on across map changes)
+    private DayNightCycle dayNight;
+    private Weather weather;
+
+    // PETS: every pet screen (the P key and the Pet Keeper), and the gold the knight had when the last battle began
+    private PetMenu petMenu;
+    private int goldBeforeBattle;
+
     // SAVE: K saves to the default slot, L loads it. saveMessage is shown for saveMessageTimer frames
     private String saveMessage;
     private int saveMessageTimer;
@@ -172,6 +194,9 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
 
     public void initialize() {
         StoryState.reset();   // STORY: a new game starts a new story
+        victoryFade = -1;     // VICTORY
+        PetState.reset();     // PETS: a new game starts with no pets (World 1's egg open)
+        petMenu = new PetMenu(this::closePetMenu);
         // setup state
         flagManager = new FlagManager();
         flagManager.addFlag("hasLostBall", false);
@@ -189,6 +214,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
 
         // SURVIVAL: ticked once per frame while RUNNING, so it only drains while exploring
         survivalController = new SurvivalController(Config.TARGET_FPS);
+
+        // DAY/NIGHT: a new game starts at 8 in the morning, on day 1
+        dayNight = new DayNightCycle(Config.TARGET_FPS);
+        weather = new Weather();
 
         // define/setup map
         map = new World1Map();
@@ -243,12 +272,13 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
 
         // initialize currency counter display
         //coinSprite = new SpriteFont("Gold: " + PlayerData.getCurrency(), 10, 50, "Arial", 24,
-                //Color.YELLOW);
+        //Color.YELLOW);
         //coinSprite.setOutlineColor(Color.BLACK);
         //coinSprite.setOutlineThickness(2);
         inventoryScreen = new InventoryScreen(this);
         worldMapScreen = new WorldMapScreen(this);   // WORLD MAP
         story = new StoryDirector(this);              // STORY
+        playTest = PlayTest.ON ? new PlayTest() : null;   // PLAY TEST: its own short run (null in a normal game)
         // SHOP: the merchant, the blacksmith, the enchant table and the clock live here (not on the map) because onMapChange() rebuilds the map and the player
         GameClock shopClock = new GameClock(Config.TARGET_FPS);
         Merchant merchant = new Merchant(shopClock, new Random());
@@ -260,16 +290,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 new BlacksmithScreen(blacksmithModel, () -> inventory, () -> shopController.close()),
                 new EnchantScreen(enchantModel, () -> inventory, () -> shopController.close()),
                 () -> player.unlock());
-        // TEMPORARY test inventory. gear uses direct constructors so the compiler checks it, consumables use the Consumables constants
-        inventory.addItem(new RustedShortSword(null));
-        inventory.addItem(new RustedShortSword(null));   // duplicate, to test the identity swap
-        inventory.addItem(new WraithboneSaber(null));    // legendary, to test the color
-        inventory.addItem(new CrackedHuntingBow(null));
-        inventory.addItem(new PatchedWoodShield(null));
-        inventory.addItem(new FamineEdgeVestmentsArmor(null));
-        inventory.addItem(new BaronsBroadsword(null));   // world 2 item, to test the world 2 registrar
-        inventory.addItem(new BeastbaneBarrier(null));   // world 3 item, to test the world 3 registrar
-        // consumables take inventory slots (one per stack) but are not shown on the inventory screen yet
+        // the starting supplies. consumables take inventory slots (one per stack) but are not shown on the inventory screen yet
         for (int i = 0; i < 3; i++) inventory.addConsumable(Consumables.HARDTACK_RATION);
         for (int i = 0; i < 2; i++) inventory.addConsumable(Consumables.WATER_BOTTLE);
     }
@@ -286,12 +307,13 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         if (inventory != null) inventory.removeBrokenItem();
         if (Keyboard.isKeyUp(Key.I)) keyLocker.unlockKey(Key.I);
         if (Keyboard.isKeyUp(Key.M)) keyLocker.unlockKey(Key.M);   // WORLD MAP
-        if (Keyboard.isKeyUp(Key.T)) keyLocker.unlockKey(Key.T);   // GLITCH: test key
-        if (Keyboard.isKeyUp(Key.G)) keyLocker.unlockKey(Key.G);   // CINEMATIC: Dabbah test key (was P)
+        if (Keyboard.isKeyUp(Key.O)) keyLocker.unlockKey(Key.O);   // PETS (P is the pause menu)
         MouseInput.update();
         Point click = MouseInput.pollClick();   // a mouse click this frame, if any
         // SHOP: while the shop is open nothing else updates (no encounters, no clock ticks)
         if (shopController.isOpen()) { shopController.update(); return; }
+        // PETS: the pet screen or the Pet Keeper's shop is open: the world waits
+        if (petMenu.update()) return;
         // STORY: a conversation, the journal (Q) or a tablet is open: the world waits. Q opens the journal while walking.
         if (story.updateOverlays(playLevelScreenState == PlayLevelScreenState.RUNNING && !player.isLocked() && fadeIn == 0)) return;
         // based on screen state, perform specific actions
@@ -302,6 +324,18 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 introWindow.update();
                 break;
             case RUNNING:
+                // PLAY TEST: the portal to the next world, and the end
+                if (playTest != null) {
+                    String to = playTest.update();
+                    if (to != null) { playTestTravel(to); break; }
+                }
+                // VICTORY: Dabbah has fallen. Once the story's last words (and the tablet) are closed, the world fades to
+                // black and the win screen comes up
+                if (victoryFade >= 0 && !story.isBusy()) {
+                    player.lock();
+                    if (++victoryFade >= VICTORY_FADE) { victoryFade = -1; onWin(); }
+                    break;
+                }
                 // if I key is down and unlocked and the player isnt locked, lock it and
                 // initialize the inventory screen
                 if (Keyboard.isKeyDown(Key.I) && (!keyLocker.isKeyLocked(Key.I) && !player.isLocked())) {
@@ -311,22 +345,11 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                     playLevelScreenState = PlayLevelScreenState.INVENTORY;
                     break;
                 }
-                // GLITCH: TEST KEY. T starts a World 4 double battle with the glitch entity, at the knight's level, anywhere.
-                // Remove this block (and the T unlock above) before release.
-                if (Keyboard.isKeyDown(Key.T) && !keyLocker.isKeyLocked(Key.T) && !player.isLocked() && fadeIn == 0) {
-                    keyLocker.lockKey(Key.T);
-                    EnemyFactory.Encounter test = EnemyFactory.testDoubleBattle(player.getLevel(), encRng);
-                    startBattle(test.enemy, 1, test.boss, BattleWorld.WORLD_4, test.companion);
-                    pendingTest = true;   // no damage to the knight, all moves unlocked
-                    break;
-                }
-                // CINEMATIC: TEST KEY (was P). G starts the Dabbah fight anywhere, in test mode: the knight takes no damage and has
-                // every move; Dabbah is held at 1 HP, so every hit ends a form and its cinematic plays.
-                // Remove this block (and the G unlock above) before release.
-                if (Keyboard.isKeyDown(Key.G) && !keyLocker.isKeyLocked(Key.G) && !player.isLocked() && fadeIn == 0) {
-                    keyLocker.lockKey(Key.G);
-                    startBattle(new Dabbah(0, new Utils.Point(0, 0)), 20, true, BattleWorld.WORLD_4, null);
-                    battleScreen.setTestMode(true);
+                // PETS: O opens the pet screen (P is the pause menu)
+                if (Keyboard.isKeyDown(Key.O) && !keyLocker.isKeyLocked(Key.O) && !player.isLocked() && fadeIn == 0) {
+                    keyLocker.lockKey(Key.O);
+                    player.lock();
+                    petMenu.openPets();
                     break;
                 }
                 // WORLD MAP: M opens the world map (not during a textbox / cut-scene, and not while fading in after a jump)
@@ -367,6 +390,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 player.update();
                 map.update(player);
                 shopController.tick();   // SHOP: game time only passes while exploring
+                if (!player.isLocked()) dayNight.tick();   // DAY/NIGHT: so does the time of day (not during talk / menus)
+                weather.update(Weather.kindFor(currentMapName, inHollow()), player.getX(), player.getY());   // DAY/NIGHT
+                if (inHollow()) PetState.unlockWorld(4);   // PETS: reaching Dabbah's Hollow opens the Hollow egg
+                PetState.setNight(dayNight.isNight() && !isIndoors());   // PETS: NIGHT EYES and NEW MOON work at night (outside)
                 survivalTick();          // SURVIVAL
                 trackPlace();
                 checkRandomEncounter();
@@ -433,7 +460,6 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                             this);
                     battleScreen.setBoss(pendingBoss);
                     battleScreen.setCompanion(pendingCompanion);   // GLITCH
-                    battleScreen.setTestMode(pendingTest);         // GLITCH: TEST ONLY (T key)
                     battleScreen.initialize();
                     soundManager.playSoundEffect(Sound.CLUNK); // Plays Clunk Music
                     soundManager.stopMusic(); // Pause other music
@@ -467,6 +493,10 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     // GLITCH: same, with a second enemy (a double battle); companion null = a normal 1-vs-1 fight
     public void startBattle(Enemy enemy, int enemyLevel, boolean boss, BattleWorld world, Enemy companion) {
         player.lock();
+        goldBeforeBattle = PlayerData.getCurrency();   // PETS: for the GOLD bonus after a win
+        battleEnemy = enemy;                           // VICTORY: to know when Dabbah has fallen
+        playTestBossFight = false;                     // PLAY TEST (set again right after, for the boss)
+        if (player != null) xpBeforeBattle = PlayTest.totalXp(player);   // PLAY TEST: for the XP bonus after a win
         storyBattleTag = null;   // STORY: startStoryBattle sets it again after this call
         battleEnemyName = enemy.getEnemyName();
         NamedLocations.Place fightPlace = placeHere();
@@ -474,7 +504,6 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         CodexOfBeastsScreen.markSeen(enemy.getEnemyName());   // WORLD MAP: the bestiary unlocks an enemy once it is fought
         if (companion != null) CodexOfBeastsScreen.markSeen(companion.getEnemyName());
         pendingCompanion = companion;
-        pendingTest = false;   // only the T key turns test mode on (after this call)
         // FINAL BOSS: Dabbah skips the clash cut-scene; the battle opens with Dabbah rising out of the earth, always in World 4
         if (enemy instanceof Dabbah && companion == null) {
             syncGearHealth();
@@ -489,7 +518,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         pendingBoss = boss;
         pendingWorld = world;
         encounterScreen = new EncounterScreen(world, enemy.getEnemyName()); // plays first; the battle starts when it
-                                                                            // finishes
+        // finishes
         encounterScreen.initialize();
         playLevelScreenState = PlayLevelScreenState.ENCOUNTER;
     }
@@ -546,6 +575,7 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     // may start a fight ----
     private static final int GRACE_STEPS = 30; // no fight until this many steps after the last one
     private static final double STEP_CHANCE = 0.90; // chance per step after the grace period
+    private static final int NIGHT_GRACE_STEPS = 20;     // BALANCE: DAY/NIGHT: fights come a little more often at night (30 by day)
     private float lastX, lastY, stepDist;
     private int stepsSinceBattle;
     private final Random encRng = new Random();
@@ -563,11 +593,19 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         stepsSinceBattle++;
         // no fights inside the safe zone (Brackenford's plaza); roads and everything
         // else outside it can have them
-        if (NamedLocations.isSafe(currentMapName, player.getX(), player.getY()) || stepsSinceBattle < GRACE_STEPS)
+        if (NamedLocations.isSafe(currentMapName, player.getX(), player.getY())
+                || stepsSinceBattle < (playTest != null ? PlayTest.GRACE_STEPS : dayNight.isNight() ? NIGHT_GRACE_STEPS : GRACE_STEPS))   // DAY/NIGHT, PLAY TEST
             return;
         if (encRng.nextDouble() >= STEP_CHANCE)
             return;
         stepsSinceBattle = 0;
+        // PLAY TEST: once the world's boss is coming, this fight is the boss
+        Enemy ptBoss = playTest != null ? playTest.bossFor(currentMapName) : null;
+        if (ptBoss != null) {
+            startBattle(ptBoss, 1, true, BattleWorld.fromMapName(currentMapName));
+            playTestBossFight = true;
+            return;
+        }
         // a real enemy for this world, picked by spawn rate; the enemy class supplies its own level, stats and moves
         // BALANCE: the knight's level is passed in so the enemy spawns near it (clamped to the world's level band)
         // BALANCE: inside Dabbah's Hollow (part of the World 1 map, Balance.WORLD4_ZONE) the fights are World 4's
@@ -596,10 +634,26 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
             playLevelScreenState = PlayLevelScreenState.GAME_OVER;
         }
         // VICTORY: XP and gold were already given by the battle.  FLED: nothing to do.
+        // PETS: the pets' GOLD bonus on top of what the battle gave (their XP bonus is added in Player.addXP)
+        if (result == Battle.BattleResult.VICTORY) {
+            int won = PlayerData.getCurrency() - goldBeforeBattle;
+            int extra = Math.round(won * (PetState.mult(PetSpecies.Stat.GOLD) - 1f));
+            if (won > 0 && extra > 0) {
+                PlayerData.addCurrency(extra);
+                petMenu.notice("+" + extra + " GOLD FROM YOUR PETS");
+            }
+        }
+        // VICTORY: Dabbah has fallen: fade out to the win screen (see the RUNNING update)
+        if (result == Battle.BattleResult.VICTORY && battleEnemy instanceof Dabbah) victoryFade = 0;
+        battleEnemy = null;
+        // PLAY TEST: its hunt, its bosses, and its XP and gold bonus
+        if (playTest != null)
+            playTest.onBattleEnd(player, result == Battle.BattleResult.VICTORY, playTestBossFight, currentMapName, goldBeforeBattle, xpBeforeBattle);
+        playTestBossFight = false;
         // STORY: kill counts for quests, and what happens after a fight the story started
         String tag = storyBattleTag;
         storyBattleTag = null;
-        if (result == Battle.BattleResult.VICTORY) story.onVictory(battleEnemyName, battlePlace);
+        if (result == Battle.BattleResult.VICTORY) story.onVictory(battleEnemyName, battlePlace, currentMapName);   // STORY: the map counts World 4 kills
         story.onStoryBattleEnd(tag, result == Battle.BattleResult.VICTORY);
     }
 
@@ -621,8 +675,43 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         return player;
     }
 
+    // ---- PLAY TEST (Game.PlayTest): its own short run, made only when the title screen's PLAY TEST was picked ----
+    private PlayTest playTest;
+    private boolean playTestBossFight;
+    private long xpBeforeBattle;
+
+    // through the play test's portal to the next world, arriving where that world's own way in puts you
+    private void playTestTravel(String mapName) {
+        float x, y;
+        switch (mapName) {
+            case "world2_map": x = 3360; y = 2340; break;   // where World 1's standing stone sets you down
+            case "world4_map": x = 76 * NamedLocations.TILE_PX; y = 87 * NamedLocations.TILE_PX; break;   // Brackenford square
+            default: {
+                Map m = buildMap(mapName);
+                x = m.getPlayerStartPosition().x;
+                y = m.getPlayerStartPosition().y;
+            }
+        }
+        onMapChange(mapName, x, y);
+        playTest.arrived(player);
+    }
+
+    // ---- VICTORY: after Dabbah falls the world fades to black, then the win screen (WinScreen) fades in ----
+    private static final int VICTORY_FADE = 90;   // frames of the fade to black
+    private int victoryFade = -1;                 // frames into it (-1 = not fading)
+    private Enemy battleEnemy;                    // the enemy of the fight going on
+
+    // VICTORY: SPACE on the win screen: back into the world (the knight can keep exploring after Dabbah)
+    public void returnToGame() {
+        victoryFade = -1;
+        keyLocker.lockKey(Key.SPACE);   // the SPACE that closed the win screen does nothing more
+        player.unlock();
+        playLevelScreenState = PlayLevelScreenState.RUNNING;
+    }
+
     @Override
     public void onWin() {
+        winScreen.initialize();   // VICTORY: the win screen starts from its fade in
         // when this method is called within the game, it signals the game has been
         // "won"
         playLevelScreenState = PlayLevelScreenState.LEVEL_COMPLETED;
@@ -650,8 +739,14 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         map.getTextbox().setInteractKey(player.getInteractKey());
         map.addListener(this);
         MapChests.install(map, currentMapName, chestRegistry, chestRandom);   // CHEST: before preloadScripts
+        PetKeeperNPC keeper = PetKeeperNPC.forMap(mapName, map, playerX, playerY);   // PETS: the Pet Keeper in a guild hall
+        if (keeper != null) map.addNPC(keeper);
         map.preloadScripts();
         trackPlace();
+        // PETS: the first time the knight reaches World 2 or 3 its egg unlocks (World 4: see inHollow in update)
+        if (mapName.startsWith("world2")) PetState.unlockWorld(2);
+        if (mapName.startsWith("world3")) PetState.unlockWorld(3);
+        if (mapName.startsWith("world4")) PetState.unlockWorld(4);   // master's new World 4 map
     }
 
     // creates the maps added for world 3 and the world 2 guild hall, and hands
@@ -691,6 +786,11 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                 break;
             case RUNNING:
                 map.draw(player, graphicsHandler);
+                drawPetFollower(graphicsHandler);   // PETS: the fighting pet trots after the knight
+                // DAY/NIGHT: the dark (with a light around the knight), then the weather, under the HUD
+                dayNight.draw(graphicsHandler, player.getCalibratedXLocation() + player.getWidth() / 2f,
+                        player.getCalibratedYLocation() + player.getHeight() / 2f, isIndoors());
+                weather.draw(graphicsHandler, isIndoors() ? 0f : dayNight.nightAmount());
 
                 hudFont.draw(graphicsHandler, "GOLD:" + PlayerData.getCurrency(), 40, 35, 2, 1, Color.YELLOW); //Display Amount of Gold
                 graphicsHandler.drawImage(coinSprite.getImage().getSubimage(0, 64, 32, 32), 2, 24, 40, 40); // Displays Gold Coin
@@ -728,11 +828,18 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
                     currentHP.draw(graphicsHandler);
                 }
                 drawSurvivalBars(graphicsHandler);   // SURVIVAL
+                dayNight.drawClock(graphicsHandler);   // DAY/NIGHT: the clock, top right
                 drawWaypointButtons(graphicsHandler);   // JUMP buttons on the right
                 drawPlaceBanner(graphicsHandler);       // place name when entering a location
                 drawSaveMessage(graphicsHandler);       // SAVE
+                if (playTest != null) playTest.draw(graphicsHandler);   // PLAY TEST: its box under the gold
                 story.drawToasts(graphicsHandler);      // STORY: "NEW QUEST", "+1 KEPT GROVE", ...
                 story.drawOverlays(graphicsHandler);    // STORY: the conversation, the journal, a tablet
+                petMenu.drawNotices(graphicsHandler);   // PETS: "EMBER FOX REACHED LV 5", new eggs
+                petMenu.draw(graphicsHandler);          // PETS: the pet screen / the Pet Keeper's shop
+                if (victoryFade > 0)                    // VICTORY: the fade to black
+                    graphicsHandler.drawFilledRectangle(0, 0, ScreenManager.getScreenWidth(), ScreenManager.getScreenHeight(),
+                            new Color(0, 0, 0, Math.min(255, 255 * victoryFade / VICTORY_FADE)));
                 break;
             case LEVEL_COMPLETED:
                 winScreen.draw(graphicsHandler);
@@ -858,17 +965,20 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
         data.level = player.getLevel();
         data.currentXP = player.getCurrentXP();
         data.xpToNextLevel = player.getXpToNextLevel();
-        data.maxHP = player.getMaxHP() - player.getBonusMaxHP();
+        data.maxHP = player.getRawMaxHP();   // PETS: the knight's own stats (no pet or gear bonuses)
         data.currentHP = player.getCurrentHP();
-        data.baseATK = player.getBaseATK() / player.getAtkModifier();
-        data.baseDEF = player.getBaseDEF() / player.getDefModifier();
-        data.baseSPD = player.getBaseSPD() / player.getSpdModifier();
+        data.baseATK = player.getRawATK();
+        data.baseDEF = player.getRawDEF();
+        data.baseSPD = player.getRawSPD();
         data.gold = PlayerData.getCurrency();
         for (NamedLocations.Place p : NamedLocations.all())
             if (discovered.contains(p))
                 data.discoveredPlaces.add(p.name);
         data.lastPlace = lastPlace != null ? lastPlace.name : null;
         data.story = StoryState.serialize();   // STORY
+        data.dayTime = dayNight.getTime();     // DAY/NIGHT
+        data.dayCount = dayNight.getDay();
+        data.pets = PetState.serialize();      // PETS
         for (Item item : inventory.getAllItems()) {
             data.items.add(new SaveData.ItemSave(item.getClass().getName(), item.getItemStats().getLvl(),
                     item.getItemStats().getXp(), item.getItemStats().getDurability(), inventory.isItemEquipped(item)));
@@ -880,6 +990,8 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     private void applySaveData(SaveData data) {
         PlayerData.setCurrency(data.gold);
         StoryState.load(data.story);   // STORY: before the map is rebuilt, so its story characters appear as saved
+        dayNight.restore(data.dayTime, data.dayCount);   // DAY/NIGHT
+        PetState.load(data.pets);   // PETS: before the stats are restored (the pets' MAX HP bonus is part of the HP clamp)
 
         // inventory first, so the gear's max HP bonus is in place before the player's
         // HP is restored
@@ -988,7 +1100,11 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     // the script what to show. the chest's world comes from the name of the map it is on
     @Override
     public ChestResult onOpenChest(ChestId id) {
-        return chestController.open(id, ChestWorlds.worldOf(id.mapName()), inventory);
+        int before = PlayerData.getCurrency();
+        ChestResult r = chestController.open(id, ChestWorlds.worldOf(id.mapName()), inventory);
+        int found = PlayerData.getCurrency() - before;   // BALANCE: chest gold is multiplied too (Player.GOLD_MULT)
+        if (found > 0) PlayerData.addCurrency(Player.goldGain(found) - found);
+        return r;
     }
 
     public void closeInventory() {
@@ -1006,6 +1122,39 @@ public class PlayLevelScreen extends Screen implements GameListener, BattleListe
     public NamedLocations.Place getCurrentPlace() {
         return placeHere();
     }
+
+    // ---- PETS: what the Pet Keeper and the pet screen ask of this screen ----
+    @Override
+    public void openPetKeeper() {
+        petMenu.openKeeper();
+    }
+
+    // the pet screen / keeper's shop closed: free the knight, and keep his HP inside the (maybe new) max
+    private void closePetMenu() {
+        keyLocker.lockKey(Key.O);   // the O that closed it must not open it again
+        player.setCurrentHP(player.getCurrentHP());
+        player.unlock();
+    }
+
+    // the fighting pet, a little behind the knight (its feet level with his)
+    private void drawPetFollower(GraphicsHandler gh) {
+        float w = player.getWidth() / 2f, h = player.getHeight();
+        petMenu.drawFollower(gh, player.getX() + w, player.getY() + h,
+                player.getCalibratedXLocation() + w, player.getCalibratedYLocation() + h);
+    }
+
+    // DAY/NIGHT: inside a building (no darkness, no weather)
+    private boolean isIndoors() {
+        return currentMapName.contains("guild") || currentMapName.contains("hall");
+    }
+
+    // DAY/NIGHT: inside Dabbah's Hollow (World 4, part of the World 1 map): embers instead of ash
+    private boolean inHollow() {
+        return Balance.inWorld4(currentMapName, player.getX(), player.getY(), NamedLocations.TILE_PX);
+    }
+
+    // DAY/NIGHT: for anything that should change by time of day (the merchant, the music, ...)
+    public DayNightCycle getDayNight() { return dayNight; }
 
     private NamedLocations.Place placeHere() {
         return NamedLocations.find(currentMapName, player.getX(), player.getY());

@@ -120,6 +120,9 @@ public final class Save {
             p.setProperty("places.last", data.lastPlace);
 
         p.setProperty("story", data.story == null ? "" : data.story);   // STORY
+        p.setProperty("day.time", String.valueOf(data.dayTime));            // DAY/NIGHT
+        p.setProperty("day.count", String.valueOf(data.dayCount));
+        p.setProperty("pets", data.pets == null ? "" : data.pets);   // PETS
         p.setProperty("items.count", String.valueOf(data.items.size()));
         for (int i = 0; i < data.items.size(); i++) {
             SaveData.ItemSave item = data.items.get(i);
@@ -161,6 +164,9 @@ public final class Save {
         data.lastPlace = p.getProperty("places.last");
 
         data.story = p.getProperty("story", "");   // STORY: optional, so older saves still load
+        data.dayTime = Float.parseFloat(p.getProperty("day.time", String.valueOf(data.dayTime)));   // DAY/NIGHT: optional too
+        data.dayCount = Integer.parseInt(p.getProperty("day.count", String.valueOf(data.dayCount)));
+        data.pets = p.getProperty("pets", "");   // PETS: optional, so older saves load with no pets
         int itemCount = Integer.parseInt(p.getProperty("items.count", "0"));
         for (int i = 0; i < itemCount; i++) {
             String key = "items." + i + ".";
