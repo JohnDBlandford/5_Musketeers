@@ -66,7 +66,7 @@ public final class PetArt {
     public static boolean hasAnim(PetSpecies s) {
         Boolean has = HAS_ANIM.get(s);
         if (has == null) {
-            has = new File(Config.RESOURCES_PATH + "Pets/" + s.name() + "_anim.png").exists();
+            has = res("Pets/" + s.name() + "_anim.png") != null;
             if (!has && s.world == PetSpecies.DRAGON) System.out.println("PETS: missing sheet frames " + Config.RESOURCES_PATH + "Pets/" + s.name() + "_anim.png");
             HAS_ANIM.put(s, has);
         }
@@ -84,7 +84,7 @@ public final class PetArt {
 
     // the pet firing its beam, or null when the sheet had none (then the battle draws one in code)
     public static BufferedImage beam(PetSpecies s) {
-        if (!new File(Config.RESOURCES_PATH + "Pets/" + s.name() + "_beam.png").exists()) return null;
+        if (res("Pets/" + s.name() + "_beam.png") == null) return null;
         return cached("b" + s.name(), k -> file("Pets/" + s.name() + "_beam.png", RES));
     }
 
@@ -92,7 +92,7 @@ public final class PetArt {
 
     // the sheet's own ki ball (Resources/Pets/<NAME>_ki.png), or a pixel ball in the pet's ki colour
     public static BufferedImage kiBall(PetSpecies s) {
-        return cached("k" + s.name(), k -> new File(Config.RESOURCES_PATH + "Pets/" + s.name() + "_ki.png").exists()
+        return cached("k" + s.name(), k -> res("Pets/" + s.name() + "_ki.png") != null
                 ? file("Pets/" + s.name() + "_ki.png", 16) : pixelBall(kiColor(s), 6));
     }
 
@@ -232,10 +232,13 @@ public final class PetArt {
 
     // ================================================================= picture files
 
+    // finds Resources/<path> on the classpath (null if missing)
+    private static java.net.URL res(String path) { return PetArt.class.getClassLoader().getResource(Config.RESOURCES_PATH + path); }
+
     // loads Resources/<path>; a missing file becomes a "?" card so the game keeps running
     private static BufferedImage file(String path, int size) {
         try {
-            BufferedImage raw = javax.imageio.ImageIO.read(new File(Config.RESOURCES_PATH + path));
+            BufferedImage raw = javax.imageio.ImageIO.read(res(path));
             BufferedImage im = new BufferedImage(raw.getWidth(), raw.getHeight(), BufferedImage.TYPE_INT_ARGB);
             Graphics2D g = im.createGraphics();
             g.drawImage(raw, 0, 0, null);

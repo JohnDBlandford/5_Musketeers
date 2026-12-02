@@ -261,7 +261,7 @@ public final class BattleSprites {
                     attack = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 1, 0), superCell(img, 2, 0), superCell(img, 3, 0), superCell(img, 0, 1), superCell(img, 1, 1), superCell(img, 2, 1), superCell(img, 3, 1)};
                     hurt = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 0, 2), superCell(img, 1, 2), superCell(img, 2, 2), superCell(img, 3, 2), superCell(img, 0, 3)};
                     idleBase = superCell(img, 0, 0);
-                    scale = Math.max(1, KNIGHT_HEIGHT / 16);
+                    scale = Math.max(1, KNIGHT_HEIGHT / 40);
                     //idle = new BufferedImage[] {superCell(img, 0, 0), superCell(img, 1, 3), superCell(img, 2, 3), superCell(img, 3, 3), superCell(img, 0, 4), superCell(img, 1, 4)};
                 } else if (img.getWidth() >= 3 * 32 && img.getHeight() >= 3 * 32) {   // the usual 3 columns of 32 x 32
                     attack = new BufferedImage[] {cell(img, 0, 0), cell(img, 1, 0), cell(img, 2, 0), cell(img, 0, 1)};
