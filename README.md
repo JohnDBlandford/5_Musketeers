@@ -20,5 +20,5 @@ It can be accessed at [https://a-r-t.github.io/SER-225-Game-RPG/](https://a-r-t.
 Changes to content in the `docs` folder will not show up on the website unless they are pushed to the `master` branch.
 
 ## Credits
-**Alex Thimineur:** Programmed the base game and made the for the base game. (See base game: [https://a-r-t.github.io/SER-225-Game-RPG/])  
+**Alex Thimineur:** Programmed the base game and made the base game. (See base game: [https://a-r-t.github.io/SER-225-Game-RPG/])  
 **Spencer Horowitz, Derek Homel, Ronan Sheehan, John Blandford, Nicholas Obando:** Added new art, features, and core gameplay mechanics to the base game.
